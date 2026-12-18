@@ -4,7 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<link rel="icon" href="data:," />
+<meta name="theme-color" content="#160806" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
 <title>Auto Posto Fênix — Caixa Frentista e Gerência</title>
 <style>
   :root{
@@ -625,7 +631,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v21)
+   Caixa Frentista e Gerência — arquivo HTML único (v22)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1326,7 +1332,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"18/12/2026 v21"
+      versaoSistema:"18/12/2026 v22"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1777,7 +1783,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v21 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v22 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1795,7 +1801,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v21"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v22"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1839,7 +1845,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v21"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v22"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2462,7 +2468,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v21",
+    versao:"18/12/2026 v22",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3298,7 +3304,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 18/12/2026 v21");
+  var p=el("p","small dim","Versão 18/12/2026 v22");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -4737,6 +4743,24 @@ function init(){
   render();
 }
 if(document.getElementById("app")) init();
+</script>
+<script>
+/* Aplicativo instalável (PWA): registra o service worker só quando a página
+   está servida por http/https (link do GitHub Pages). No arquivo baixado
+   aberto offline (file://) ou se o sw.js não existir, não faz nada e o
+   sistema continua funcionando normalmente. */
+(function(){
+  try{
+    if(!("serviceWorker" in navigator)) return;
+    if(location.protocol!=="http:"&&location.protocol!=="https:") return;
+    window.addEventListener("load",function(){
+      try{
+        var p=navigator.serviceWorker.register("sw.js");
+        if(p&&p.catch) p.catch(function(){});
+      }catch(e){}
+    });
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
