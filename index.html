@@ -224,6 +224,86 @@
   .modal .actions .btn,.modal .actions .btn-primary{min-height:48px;font-size:16px}
   .hidden{display:none !important}
 
+  /* ---------- nuvem (Firebase): login, sincronização, conflito ---------- */
+  .sync-bar{
+    display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
+    max-width:1024px;margin:10px auto 0;padding:7px 12px;width:calc(100% - 24px);
+    background:var(--surface);border:1px solid var(--border);border-radius:999px;
+    font-size:13.5px;font-weight:700;
+  }
+  .sync-bar .sync-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:#9ca3af}
+  .sync-bar[data-kind="ok"] .sync-dot{background:#16a34a}
+  .sync-bar[data-kind="busy"] .sync-dot{background:#f59e0b}
+  .sync-bar[data-kind="off"] .sync-dot{background:#dc2626}
+  .sync-bar .sync-email{color:var(--dim);font-weight:600;overflow-wrap:anywhere}
+  .sync-bar .sync-spacer{flex:1}
+  .sync-bar .btn{padding:4px 12px;font-size:13.5px;min-height:32px;border-radius:999px}
+  .login-wrap{
+    min-height:100dvh;display:flex;align-items:center;justify-content:center;
+    padding:18px 14px calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:
+      radial-gradient(520px 260px at 85% -60px,rgba(249,115,22,.55),transparent 70%),
+      radial-gradient(420px 240px at 5% 110%,rgba(220,38,38,.5),transparent 70%),
+      linear-gradient(140deg,#160806,#3b0a06 55%,#571407);
+  }
+  .login-card{
+    width:100%;max-width:430px;background:var(--surface);color:var(--text);
+    border-radius:20px;padding:24px 22px;box-shadow:0 18px 50px rgba(0,0,0,.5);
+  }
+  .login-card .login-logo{text-align:center}
+  .login-card .fenix-login{width:118px;height:118px;border-radius:18px;
+    border:2px solid rgba(251,191,36,.8);box-shadow:0 8px 28px rgba(249,115,22,.45)}
+  .login-card h1{margin:14px 0 0;font-size:25px;font-weight:900;text-align:center;line-height:1.15}
+  .login-card h1 .fenix-word{color:#ea580c}
+  .login-card .login-sub{margin:5px 0 0;text-align:center;font-size:15.5px;font-weight:700}
+  .login-card .login-hint{margin:10px 0 0;text-align:center;font-size:14px;
+    color:var(--dim);line-height:1.45}
+  .login-card label.field{margin-top:14px}
+  .login-card .login-input{
+    width:100%;min-height:52px;border:1.5px solid var(--border);border-radius:10px;
+    background:var(--surface);color:var(--text);padding:10px 12px;font-size:17px;outline:none;
+  }
+  .login-card .login-input:focus{border-color:#ea580c;
+    box-shadow:0 0 0 3px rgba(249,115,22,.28)}
+  .login-card .login-main{
+    width:100%;min-height:54px;margin-top:18px;border:none;border-radius:12px;
+    background:linear-gradient(120deg,#dc2626,#f97316);color:#fff;
+    font-size:18px;font-weight:900;
+  }
+  .login-card .login-main:disabled,.login-card .login-alt:disabled{opacity:.55;cursor:default}
+  .login-card .login-alt{
+    width:100%;min-height:50px;margin-top:10px;border:1.5px solid #ea580c;
+    border-radius:12px;background:var(--surface);color:#c2410c;
+    font-size:16.5px;font-weight:800;
+  }
+  @media (prefers-color-scheme: dark){
+    .login-card .login-alt{color:#fdba74}
+  }
+  .login-card .login-link{
+    display:block;margin:12px auto 0;border:none;background:none;color:var(--dim);
+    font-size:14.5px;font-weight:700;text-decoration:underline;padding:6px;
+  }
+  .login-card .login-error{
+    margin-top:14px;border:1.5px solid var(--red);border-radius:10px;
+    padding:10px 12px;font-size:14.5px;font-weight:700;color:var(--red);line-height:1.4;
+  }
+  .login-card .login-ok{
+    margin-top:14px;border:1.5px solid #16a34a;border-radius:10px;
+    padding:10px 12px;font-size:14.5px;font-weight:700;color:#15803d;line-height:1.4;
+  }
+  @media (prefers-color-scheme: dark){
+    .login-card .login-ok{color:#4ade80}
+  }
+  .login-card .login-version{margin:16px 0 0;text-align:center;
+    font-size:12.5px;color:var(--dim)}
+  .conflict-choice{
+    width:100%;text-align:left;border:1.5px solid var(--border);border-radius:14px;
+    background:var(--surface2);color:var(--text);padding:14px;margin-top:12px;
+  }
+  .conflict-choice strong{font-size:16.5px}
+  .conflict-choice span{display:block;margin-top:4px;font-size:14px;
+    color:var(--dim);line-height:1.45}
+
   /* ---------- marca Auto Posto Fênix / painel ---------- */
   .brand-nav{
     background:linear-gradient(120deg,#1c0a06,#450a0a 55%,#7c2d12);
@@ -539,13 +619,30 @@
 </head>
 <body>
 <div id="app"></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único
-   Banco de dados: localStorage do navegador onde o arquivo abrir.
+   Caixa Frentista e Gerência — arquivo HTML único (v19)
+   Banco de dados: Firebase (projeto caixa-fenix), documento
+   usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
+   sincronizar entre computadores pelo link. O localStorage guarda uma
+   cópia neste aparelho, para continuar trabalhando sem internet e
+   enviar para a nuvem quando a internet voltar. Login por e-mail e
+   senha; as regras do Firestore só deixam o dono ler/escrever.
    ============================================================ */
 var STORAGE_KEY = "caixa-frentista-e-gerencia-html-v1";
+var CLOUD_META_KEY = "caixa-frentista-e-gerencia-nuvem-v1";
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAew-vaSYf3vl-6hz55qhQjq4iPAOFqwyg",
+  authDomain: "caixa-fenix.firebaseapp.com",
+  projectId: "caixa-fenix",
+  storageBucket: "caixa-fenix.firebasestorage.app",
+  messagingSenderId: "595473022347",
+  appId: "1:595473022347:web:b053aaa3ddd398471a838e"
+};
 var DEFAULT_NAMES = ["SIMÃO","EDILANA","LENO","EDUARDO","JACIARA","FELIPE","VITOR"];
 /* Empresa atual do Fabrício (foto do relatório): entra cadastrada e como padrão.
    Ele pode editar nome, CNPJ e endereço na tela Empresas. */
@@ -943,6 +1040,12 @@ function seedPayload(){
 var db = null;
 /* Datas que a migração v7 limpou nesta abertura (para avisar na tela). */
 var migratedEmptyDaysV7 = [];
+/* Migração para a nuvem: saber se já havia banco de verdade neste
+   navegador (não só o exemplo de fábrica) e se algo foi mexido antes
+   de entrar na conta, para nunca sobrescrever dado sem perguntar. */
+var localHadRealData = false;
+var localEditedBeforeSync = false;
+var cloudSuppressSaveHook = false;
 function seedDB(){
   var records={};
   records["2026-12-10"]=seedPayload();
@@ -962,7 +1065,7 @@ function normalizeEmpresas(list){
     list.forEach(function(e,i){
       if(e&&typeof e.nome==="string"&&e.nome.trim()){
         out.push({
-          id: typeof e.id==="string"&&e.id ? e.id : ("empresa-"+(i+1)+"-"+Date.now()),
+          id: typeof e.id==="string"&&e.id ? e.id : ("empresa-"+(i+1)),
           nome:e.nome.trim(),
           cnpj: typeof e.cnpj==="string"?e.cnpj.trim():"",
           endereco: typeof e.endereco==="string"?e.endereco.trim():"",
@@ -1002,31 +1105,51 @@ function formatCNPJ(text){
   return digits.slice(0,2)+"."+digits.slice(2,5)+"."+digits.slice(5,8)+"/"+
     digits.slice(8,12)+"-"+digits.slice(12);
 }
+/* Monta o banco em memória a partir do objeto salvo (neste aparelho ou
+   vindo da nuvem), sempre normalizando do mesmo jeito. */
+function dbFromParsed(parsed){
+  parsed = (parsed && typeof parsed==="object") ? parsed : {};
+  var out = {
+    empresas: normalizeEmpresas(parsed.empresas),
+    funcionarios: Array.isArray(parsed.funcionarios) ? parsed.funcionarios.filter(function(f){
+      return f && typeof f.name==="string" && f.name.trim();
+    }).map(function(f,i){
+      return {id:(typeof f.id==="string"&&f.id)?f.id:("f"+(i+1)),name:f.name,active:f.active!==false};
+    }) : [],
+    records: {},
+    migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true
+  };
+  if(parsed.records && typeof parsed.records==="object"){
+    Object.keys(parsed.records).sort().forEach(function(date){
+      if(/^\d{4}-\d{2}-\d{2}$/.test(date)) out.records[date]=normalize(parsed.records[date]);
+    });
+  }
+  return out;
+}
+/* Banco inteiro como objeto pronto para gravar (aparelho ou nuvem),
+   com as datas em ordem para a comparação ser sempre igual. */
+function serializeDBObject(){
+  var records={};
+  Object.keys(db.records).sort().forEach(function(date){
+    records[date]=serializePayload(db.records[date]);
+  });
+  return {
+    empresas:db.empresas, funcionarios:db.funcionarios, records:records,
+    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
+  };
+}
 function loadDB(){
+  cloudSuppressSaveHook = true;
   try{
     var raw = window.localStorage.getItem(STORAGE_KEY);
     if(!raw){
+      localHadRealData = false;
       db = seedDB();
       saveDB();
       return;
     }
-    var parsed = JSON.parse(raw);
-    db = {
-      /* Banco antigo sem empresas: entra a empresa atual como padrão. */
-      empresas: normalizeEmpresas(parsed.empresas),
-      funcionarios: Array.isArray(parsed.funcionarios) ? parsed.funcionarios.filter(function(f){
-        return f && typeof f.name==="string" && f.name.trim();
-      }).map(function(f,i){
-        return {id:f.id||("f"+(i+1)+"-"+Date.now()),name:f.name,active:f.active!==false};
-      }) : [],
-      records: {},
-      migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true
-    };
-    if(parsed.records && typeof parsed.records==="object"){
-      Object.keys(parsed.records).forEach(function(date){
-        if(/^\d{4}-\d{2}-\d{2}$/.test(date)) db.records[date]=normalize(parsed.records[date]);
-      });
-    }
+    localHadRealData = true;
+    db = dbFromParsed(JSON.parse(raw));
     /* Migração ÚNICA da v7: na primeira abertura desta versão, todo dia
        salvo sem nenhum valor lançado (frentistas e gerência zerados ou
        vazios) perde as colunas de funcionários que a versão anterior
@@ -1046,26 +1169,703 @@ function loadDB(){
     }
   }catch(e){
     db = seedDB();
+  }finally{
+    cloudSuppressSaveHook = false;
   }
 }
 function saveDB(){
   try{
-    var records={};
-    Object.keys(db.records).forEach(function(date){
-      records[date]=serializePayload(db.records[date]);
-    });
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      empresas:db.empresas, funcionarios:db.funcionarios, records:records,
-      migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
-    }));
-    return true;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeDBObject()));
   }catch(e){
     return false;
   }
+  /* Gravou neste aparelho: avisa a nuvem para sincronizar (com um
+     pequeno atraso). Sem internet/conta, fica marcado como pendente
+     e sobe quando der. */
+  if(!cloudSuppressSaveHook) cloudOnLocalSave();
+  return true;
 }
 function savedDates(){
   return Object.keys(db.records).sort().reverse();
 }
+
+/* ============================================================
+   Nuvem (Firebase) — login + sincronização entre computadores
+   O banco inteiro (caixas, funcionários, empresas) fica num único
+   documento usuarios/{uid}/banco/principal, no campo "dados" como
+   texto JSON (o Firestore não aceita lista dentro de lista, e as
+   grades do caixa são assim), com carimbo de atualização.
+   Neste aparelho continua uma cópia no localStorage: sem internet
+   dá para trabalhar igual, e ao voltar a internet sincroniza.
+   ============================================================ */
+var cloud = {
+  available:false, auth:null, firestore:null,
+  user:null, checking:true, screen:null, /* null | carregando | login | conflito */
+  offlineLocal:false, initialSyncDone:false,
+  statusText:"Abrindo...", statusKind:"busy",
+  pending:false, uploading:false, uploadTimer:null,
+  unsubscribe:null, conflict:null, conflictFromRemote:false,
+  loginEmail:"", loginError:"", loginInfo:"", loginBusy:false,
+  lastSyncedHash:"",
+  clientId:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,9)
+};
+var cloudMeta = {uid:"", lastSyncedHash:"", pendente:false, saiu:false};
+function cloudMetaLoad(){
+  try{
+    var raw=window.localStorage.getItem(CLOUD_META_KEY);
+    if(raw){
+      var parsed=JSON.parse(raw);
+      if(parsed&&typeof parsed==="object"){
+        cloudMeta={
+          uid:typeof parsed.uid==="string"?parsed.uid:"",
+          lastSyncedHash:typeof parsed.lastSyncedHash==="string"?parsed.lastSyncedHash:"",
+          pendente:parsed.pendente===true,
+          saiu:parsed.saiu===true
+        };
+      }
+    }
+  }catch(e){}
+  cloud.pending=cloudMeta.pendente;
+  cloud.lastSyncedHash=cloudMeta.lastSyncedHash;
+}
+function cloudMetaSave(){
+  cloudMeta.lastSyncedHash=cloud.lastSyncedHash;
+  cloudMeta.pendente=cloud.pending;
+  try{ window.localStorage.setItem(CLOUD_META_KEY,JSON.stringify(cloudMeta)); }catch(e){}
+}
+function dbCanonicalString(){ return JSON.stringify(serializeDBObject()); }
+function hashString(str){
+  var h1=0x811c9dc5, h2=0x01000193;
+  for(var i=0;i<str.length;i++){
+    h1^=str.charCodeAt(i); h1=Math.imul(h1,0x01000193);
+    h2=Math.imul(h2^str.charCodeAt(i),0x85ebca6b);
+  }
+  return (h1>>>0).toString(36)+"-"+(h2>>>0).toString(36)+"-"+str.length;
+}
+function dbHash(){ return hashString(dbCanonicalString()); }
+function cloudSetStatus(text,kind){
+  cloud.statusText=text;
+  cloud.statusKind=kind||"";
+  var bar=document.getElementById("sync-bar");
+  if(bar){
+    bar.setAttribute("data-kind",cloud.statusKind);
+    var label=document.getElementById("sync-status");
+    if(label) label.textContent=text;
+  }
+}
+function cloudDocRef(){
+  return cloud.firestore.collection("usuarios").doc(cloud.user.uid)
+    .collection("banco").doc("principal");
+}
+function cloudOnLocalSave(){
+  localEditedBeforeSync=true;
+  if(cloud.user){
+    cloud.pending=true;
+    cloudMetaSave();
+    if(cloud.initialSyncDone) cloudScheduleUpload();
+    else cloudSetStatus(navigator.onLine
+      ? "Salvando na nuvem..."
+      : "Sem internet — salvo neste aparelho","off");
+  }else if(!cloud.available||!navigator.onLine){
+    cloudSetStatus("Sem internet — salvo neste aparelho","off");
+  }
+}
+function cloudScheduleUpload(){
+  if(!navigator.onLine){
+    cloudSetStatus("Sem internet — salvo neste aparelho","off");
+    return;
+  }
+  cloudSetStatus("Salvando na nuvem...","busy");
+  if(cloud.uploadTimer) clearTimeout(cloud.uploadTimer);
+  cloud.uploadTimer=setTimeout(function(){ cloudUploadNow(); },800);
+}
+/* Envia o banco deste aparelho para a nuvem. Antes de sobrescrever,
+   confere se outro computador mexeu na nuvem desde a última
+   sincronização: se os dois lados mudaram, não sobrescreve nada e
+   pede para escolher qual manter. */
+function cloudUploadNow(){
+  if(!cloud.user||!cloud.firestore) return Promise.resolve(false);
+  if(cloud.uploading){ cloudScheduleUpload(); return Promise.resolve(false); }
+  if(!navigator.onLine){
+    cloud.pending=true; cloudMetaSave();
+    cloudSetStatus("Sem internet — salvo neste aparelho","off");
+    return Promise.resolve(false);
+  }
+  var dados=dbCanonicalString();
+  var localHash=hashString(dados);
+  if(dados.length>950000){
+    cloudSetStatus("Banco muito grande para a nuvem — exporte um backup","off");
+    setMessage("O banco ficou grande demais para salvar na nuvem de uma vez. "+
+      "Exporte um backup em Backup e dias salvos para não perder nada e avise o Muse.");
+    return Promise.resolve(false);
+  }
+  cloud.uploading=true;
+  cloudSetStatus("Salvando na nuvem...","busy");
+  var ref=cloudDocRef();
+  return ref.get({source:"server"}).then(function(snap){
+    if(snap.exists){
+      var remote=snap.data()||{};
+      var remoteHash=typeof remote.dados==="string"?hashString(remote.dados):"";
+      if(remoteHash===localHash){
+        cloud.lastSyncedHash=localHash;
+        cloud.pending=false; cloudMetaSave();
+        cloudSetStatus("Salvo na nuvem ✓","ok");
+        return true;
+      }
+      if(cloud.lastSyncedHash&&remoteHash!==cloud.lastSyncedHash&&
+         localHash!==cloud.lastSyncedHash){
+        cloud.conflict={dados:remote.dados,atualizadoEmMs:remote.atualizadoEmMs||0};
+        cloud.conflictFromRemote=true;
+        cloudSetStatus("Atualização em outro computador — toque em Resolver","off");
+        render();
+        return false;
+      }
+    }
+    return ref.set({
+      dados:dados,
+      atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
+      atualizadoEmMs:Date.now(),
+      atualizadoPor:cloud.clientId,
+      versaoSistema:"18/12/2026 v19"
+    }).then(function(){
+      cloud.lastSyncedHash=localHash;
+      if(dbHash()===localHash) cloud.pending=false;
+      cloudMetaSave();
+      cloudSetStatus(cloud.pending?"Salvando na nuvem...":"Salvo na nuvem ✓",
+        cloud.pending?"busy":"ok");
+      if(cloud.pending) cloudScheduleUpload();
+      return true;
+    });
+  }).catch(function(err){
+    cloud.pending=true; cloudMetaSave();
+    cloudSetStatus(navigator.onLine
+      ? "Não consegui salvar na nuvem — salvo neste aparelho"
+      : "Sem internet — salvo neste aparelho","off");
+    return false;
+  }).then(function(ok){
+    cloud.uploading=false;
+    return ok;
+  });
+}
+/* Aplica o banco que veio da nuvem neste aparelho, sem apagar o que
+   está sendo digitado: a tela aberta (state.payload) não é mexida se
+   houver edição não salva, modal aberto ou campo em uso. */
+function cloudApplyRemote(dados,aviso){
+  var parsed;
+  try{ parsed=JSON.parse(dados); }catch(e){ return false; }
+  db=dbFromParsed(parsed);
+  cloudSuppressSaveHook=true;
+  try{ saveDB(); }finally{ cloudSuppressSaveHook=false; }
+  localHadRealData=true;
+  var active=document.activeElement;
+  var digitando=active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName||"");
+  var podeRecarregarTela=!state.dirty&&!state.confirm&&!state.moveDate&&
+    !digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
+  if(!state.dirty){
+    if(db.records[state.currentDate]){
+      state.payload=ensureOneFieldPerEmptySection(
+        normalize(clone(db.records[state.currentDate])));
+      state.savedExists=true;
+    }else{
+      state.payload=blankPayload([]);
+      state.savedExists=false;
+    }
+    if(state.emp>=state.payload.funcionarios.length) state.emp=0;
+  }
+  if(aviso) state.message=aviso;
+  if(podeRecarregarTela){
+    var y=window.scrollY||0;
+    render();
+    window.scrollTo(0,y);
+  }else if(aviso){
+    setMessage(aviso);
+  }
+  return true;
+}
+function cloudStartListener(){
+  if(cloud.unsubscribe||!cloud.user) return;
+  cloud.unsubscribe=cloudDocRef().onSnapshot(function(snap){
+    if(!snap.exists||snap.metadata.hasPendingWrites) return;
+    var remote=snap.data()||{};
+    if(typeof remote.dados!=="string") return;
+    if(remote.atualizadoPor===cloud.clientId) return;
+    var remoteHash=hashString(remote.dados);
+    var localHash=dbHash();
+    if(remoteHash===localHash){
+      cloud.lastSyncedHash=remoteHash;
+      cloud.pending=false; cloudMetaSave();
+      cloudSetStatus("Salvo na nuvem ✓","ok");
+      return;
+    }
+    if(cloud.pending&&cloud.lastSyncedHash&&localHash!==cloud.lastSyncedHash){
+      /* Mudou aqui (ainda não subiu) e mudou em outro computador:
+         não sobrescreve nenhum dos dois sem perguntar. */
+      cloud.conflict={dados:remote.dados,atualizadoEmMs:remote.atualizadoEmMs||0};
+      cloud.conflictFromRemote=true;
+      cloudSetStatus("Atualização em outro computador — toque em Resolver","off");
+      render();
+      return;
+    }
+    var aviso=state.dirty
+      ? "Chegou uma atualização de outro computador e ela já foi guardada. "+
+        "O que você está digitando aqui NÃO foi apagado: ao trocar de dia você "+
+        "vê a atualização, e se salvar este dia, vale o que está nesta tela."
+      : "Atualização de outro computador recebida e aplicada ✓";
+    if(cloudApplyRemote(remote.dados,aviso)){
+      cloud.lastSyncedHash=remoteHash;
+      cloud.pending=false; cloudMetaSave();
+      cloudSetStatus("Salvo na nuvem ✓","ok");
+    }
+  },function(err){
+    cloudSetStatus(navigator.onLine
+      ? "Nuvem indisponível agora — salvo neste aparelho"
+      : "Sem internet — salvo neste aparelho","off");
+  });
+}
+function cloudFinishEnter(mensagem){
+  cloud.initialSyncDone=true;
+  cloud.screen=null;
+  cloud.offlineLocal=false;
+  cloud.checking=false;
+  cloud.loginBusy=false;
+  if(mensagem) state.message=mensagem;
+  cloudStartListener();
+  render();
+}
+/* Primeira sincronização depois de entrar na conta: decide entre
+   baixar da nuvem, enviar deste aparelho ou perguntar, sem nunca
+   apagar dado de um lado só porque o outro lado existe. */
+function cloudStartInitialSync(){
+  if(!cloud.user) return;
+  cloud.screen="carregando";
+  cloud.checking=false;
+  render();
+  var ref=cloudDocRef();
+  ref.get({source:"server"}).then(function(snap){
+    var localHash=dbHash();
+    var mesmoUsuario=cloudMeta.uid===cloud.user.uid;
+    if(!snap.exists){
+      var tinhaDados=localHadRealData||localEditedBeforeSync;
+      cloud.lastSyncedHash="";
+      return cloudUploadNow().then(function(ok){
+        cloudMeta.uid=cloud.user.uid; cloudMetaSave();
+        cloudSetStatus(ok?"Salvo na nuvem ✓":"Salvo neste aparelho",ok?"ok":"off");
+        cloudFinishEnter(tinhaDados
+          ? "Pronto: os caixas que estavam neste aparelho foram enviados para a nuvem ✓ "+
+            "Agora, entrando com o mesmo e-mail e senha em outro computador, "+
+            "os mesmos caixas aparecem lá."
+          : "Conta pronta e ligada à nuvem ✓ Lance o caixa normalmente: "+
+            "ele salva neste aparelho e na nuvem, e aparece nos outros computadores.");
+      });
+    }
+    var remote=snap.data()||{};
+    var remoteDados=typeof remote.dados==="string"?remote.dados:"";
+    var remoteHash=hashString(remoteDados);
+    cloudMeta.uid=cloud.user.uid;
+    if(remoteHash===localHash){
+      cloud.lastSyncedHash=remoteHash;
+      cloud.pending=false; cloudMetaSave();
+      cloudSetStatus("Salvo na nuvem ✓","ok");
+      cloudFinishEnter();
+      return;
+    }
+    var localSoExemplo=!localHadRealData&&!localEditedBeforeSync;
+    var localNaoMudou=mesmoUsuario&&cloud.lastSyncedHash&&
+      localHash===cloud.lastSyncedHash;
+    if(localSoExemplo||localNaoMudou){
+      if(cloudApplyRemote(remoteDados)){
+        cloud.lastSyncedHash=remoteHash;
+        cloud.pending=false; cloudMetaSave();
+        cloudSetStatus("Salvo na nuvem ✓","ok");
+        cloudFinishEnter("Caixas baixados da nuvem ✓ Este aparelho está igual aos outros computadores.");
+        return;
+      }
+    }
+    var nuvemNaoMudou=mesmoUsuario&&cloud.lastSyncedHash&&
+      remoteHash===cloud.lastSyncedHash;
+    if(nuvemNaoMudou){
+      return cloudUploadNow().then(function(ok){
+        cloudMetaSave();
+        cloudFinishEnter(ok
+          ? "Alterações deste aparelho enviadas para a nuvem ✓"
+          : undefined);
+      });
+    }
+    /* Os dois lados têm dados diferentes: pergunta antes de mexer. */
+    cloud.conflict={dados:remoteDados,atualizadoEmMs:remote.atualizadoEmMs||0};
+    cloud.conflictFromRemote=false;
+    cloud.screen="conflito";
+    cloud.loginBusy=false;
+    render();
+  }).catch(function(err){
+    /* Sem internet na hora de entrar: abre com a cópia deste aparelho
+       e sincroniza quando a internet voltar. */
+    cloud.screen=null;
+    cloud.offlineLocal=false;
+    cloud.loginBusy=false;
+    cloudSetStatus("Sem internet — salvo neste aparelho","off");
+    state.message="Sem internet agora: você está trabalhando na cópia deste aparelho. "+
+      "Quando a internet voltar, sincroniza com a nuvem sozinho.";
+    render();
+  });
+}
+function cloudResolveConflict(manterNuvem){
+  if(!cloud.conflict) return;
+  var remoteDados=cloud.conflict.dados;
+  cloud.conflict=null;
+  cloud.conflictFromRemote=false;
+  if(manterNuvem){
+    if(cloudApplyRemote(remoteDados)){
+      cloud.lastSyncedHash=hashString(remoteDados);
+      cloud.pending=false;
+      cloudMeta.uid=cloud.user?cloud.user.uid:cloudMeta.uid;
+      cloudMetaSave();
+      cloudSetStatus("Salvo na nuvem ✓","ok");
+      cloudFinishEnter("Ficaram os caixas da nuvem ✓ Este aparelho foi atualizado com eles.");
+      return;
+    }
+  }
+  cloud.lastSyncedHash="";
+  cloud.screen="carregando";
+  render();
+  cloudUploadNow().then(function(ok){
+    cloudMeta.uid=cloud.user?cloud.user.uid:cloudMeta.uid;
+    cloudMetaSave();
+    cloudFinishEnter(ok
+      ? "Ficaram os caixas deste aparelho, enviados para a nuvem ✓"
+      : "Não consegui enviar agora: os caixas deste aparelho continuam aqui e sobem quando a internet voltar.");
+  });
+}
+function cloudAuthErrorPT(err){
+  var code=(err&&err.code)||"";
+  if(code==="auth/invalid-email") return "Esse e-mail não parece válido. Confira e tente de novo.";
+  if(code==="auth/user-not-found"||code==="auth/invalid-credential"||
+     code==="auth/wrong-password")
+    return "E-mail ou senha não conferem. Confira a senha e tente de novo. "+
+      "Se ainda não tem conta, toque em Criar conta. Se esqueceu, toque em Esqueci minha senha.";
+  if(code==="auth/email-already-in-use")
+    return "Este e-mail já tem conta. Toque em Entrar com a sua senha "+
+      "(ou em Esqueci minha senha, se não lembrar dela).";
+  if(code==="auth/weak-password")
+    return "A senha precisa ter pelo menos 6 caracteres. Escolha uma senha maior.";
+  if(code==="auth/network-request-failed")
+    return "Sem internet agora, não consegui falar com a nuvem. "+
+      "Confira a conexão e tente de novo.";
+  if(code==="auth/too-many-requests")
+    return "Muitas tentativas seguidas. Espere um pouquinho e tente de novo.";
+  if(code==="auth/operation-not-allowed")
+    return "O login por e-mail e senha ainda não está ligado no Firebase. Avise o Muse.";
+  return "Não consegui entrar agora. Confira e-mail, senha e internet e tente de novo.";
+}
+function cloudLoginAction(acao,email,senha){
+  cloud.loginEmail=email;
+  cloud.loginError="";
+  cloud.loginInfo="";
+  if(!email||email.indexOf("@")<1){
+    cloud.loginError="Escreva o seu e-mail para continuar.";
+    render(); return;
+  }
+  if(acao!=="esqueci"&&(!senha||senha.length<6)){
+    cloud.loginError="A senha precisa ter pelo menos 6 caracteres.";
+    render(); return;
+  }
+  if(!cloud.available){
+    cloud.loginError="Sem internet agora, não consegui falar com a nuvem. "+
+      "Confira a conexão, recarregue a página e tente de novo.";
+    render(); return;
+  }
+  cloud.loginBusy=true;
+  render();
+  var promessa;
+  if(acao==="criar") promessa=cloud.auth.createUserWithEmailAndPassword(email,senha);
+  else if(acao==="esqueci") promessa=cloud.auth.sendPasswordResetEmail(email);
+  else promessa=cloud.auth.signInWithEmailAndPassword(email,senha);
+  promessa.then(function(){
+    cloud.loginBusy=false;
+    if(acao==="esqueci"){
+      cloud.loginInfo="Enviei um e-mail para "+email+" com o link para criar uma senha nova. "+
+        "Abra ele, troque a senha e volte aqui para entrar.";
+      render();
+    }
+    /* Entrar/criar: quem abre o sistema é o onAuthStateChanged,
+       depois de sincronizar com a nuvem. */
+  }).catch(function(err){
+    cloud.loginBusy=false;
+    cloud.loginError=cloudAuthErrorPT(err);
+    render();
+  });
+}
+function cloudLogout(){
+  askConfirm("Sair da conta?",
+    "Sair do sistema neste aparelho? Os caixas continuam salvos na nuvem e "+
+    "neste aparelho, mas para abrir de novo vai precisar entrar com e-mail e senha."+
+    (cloud.pending
+      ? "\n\nAinda há alteração deste aparelho esperando para subir para a nuvem."
+      : ""),
+    function(){
+      function sair(){
+        cloudMeta.saiu=true; cloudMetaSave();
+        if(cloud.auth) cloud.auth.signOut();
+      }
+      if(cloud.pending&&navigator.onLine&&cloud.initialSyncDone){
+        cloudUploadNow().then(sair,sair);
+      }else sair();
+    },
+    null,"Sim, sair");
+}
+function cloudInit(){
+  cloudMetaLoad();
+  if(typeof firebase==="undefined"||!firebase.auth||!firebase.firestore){
+    cloud.available=false;
+    cloud.checking=false;
+    cloud.offlineLocal=true;
+    cloud.statusText="Sem internet — salvo neste aparelho";
+    cloud.statusKind="off";
+    return;
+  }
+  try{
+    if(!firebase.apps||firebase.apps.length===0) firebase.initializeApp(FIREBASE_CONFIG);
+    cloud.auth=firebase.auth();
+    cloud.firestore=firebase.firestore();
+    cloud.available=true;
+  }catch(e){
+    cloud.available=false;
+    cloud.checking=false;
+    cloud.offlineLocal=true;
+    cloud.statusText="Sem internet — salvo neste aparelho";
+    cloud.statusKind="off";
+    return;
+  }
+  cloud.auth.languageCode="pt-BR";
+  /* Login fica salvo no aparelho: não pede e-mail e senha toda vez. */
+  try{
+    cloud.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+  }catch(e){}
+  cloud.auth.onAuthStateChanged(function(user){
+    if(user){
+      var trocouUsuario=!cloud.user||cloud.user.uid!==user.uid;
+      cloud.user=user;
+      cloudMeta.saiu=false; cloudMetaSave();
+      cloud.loginError="";
+      if(trocouUsuario||!cloud.initialSyncDone) cloudStartInitialSync();
+    }else{
+      cloud.user=null;
+      cloud.initialSyncDone=false;
+      if(cloud.unsubscribe){ cloud.unsubscribe(); cloud.unsubscribe=null; }
+      cloud.checking=false;
+      if(cloudMeta.saiu||navigator.onLine){
+        cloud.screen="login";
+        cloud.offlineLocal=false;
+      }else{
+        /* Nunca entrou neste aparelho e está sem internet: abre na
+           cópia local e, ao entrar depois, os dados sobem para a nuvem. */
+        cloud.screen=null;
+        cloud.offlineLocal=true;
+        cloudSetStatus("Sem internet — salvo neste aparelho","off");
+      }
+      render();
+    }
+  });
+  /* Se a conferência do login demorar demais sem internet, abre na
+     cópia deste aparelho em vez de travar na tela de abertura. */
+  setTimeout(function(){
+    if(cloud.checking&&!cloud.user){
+      cloud.checking=false;
+      if(navigator.onLine&&!cloudMeta.saiu){
+        cloud.screen="login";
+      }else if(cloudMeta.saiu){
+        cloud.screen="login";
+      }else{
+        cloud.offlineLocal=true;
+        cloudSetStatus("Sem internet — salvo neste aparelho","off");
+      }
+      render();
+    }
+  },5000);
+  window.addEventListener("offline",function(){
+    cloudSetStatus("Sem internet — salvo neste aparelho","off");
+  });
+  window.addEventListener("online",function(){
+    if(cloud.user&&!cloud.initialSyncDone){
+      cloudStartInitialSync();
+    }else if(cloud.user&&cloud.pending){
+      cloudScheduleUpload();
+    }else if(cloud.user){
+      cloudSetStatus("Salvo na nuvem ✓","ok");
+    }else if(cloud.offlineLocal&&cloud.available&&!state.dirty){
+      /* Voltou a internet num aparelho que estava trabalhando local:
+         pede o login para sincronizar (a edição aberta não é cortada). */
+      cloud.offlineLocal=false;
+      cloud.screen="login";
+      cloud.loginInfo="A internet voltou. Entre com seu e-mail e senha para "+
+        "sincronizar os caixas deste aparelho com a nuvem.";
+      render();
+    }
+  });
+}
+function renderSyncBar(app){
+  var bar=el("div","sync-bar no-print");
+  bar.id="sync-bar";
+  bar.setAttribute("data-kind",cloud.statusKind||"");
+  bar.appendChild(el("span","sync-dot"));
+  var label=el("span","",cloud.statusText);
+  label.id="sync-status";
+  label.setAttribute("role","status");
+  bar.appendChild(label);
+  if(cloud.user&&cloud.user.email){
+    bar.appendChild(el("span","sync-email",cloud.user.email));
+  }
+  bar.appendChild(el("span","sync-spacer"));
+  if(cloud.conflict&&cloud.conflictFromRemote){
+    bar.appendChild(btn("btn","Resolver",function(){
+      cloud.screen="conflito";
+      render();
+    },"Escolher quais caixas manter"));
+  }
+  if(cloud.user){
+    bar.appendChild(btn("btn","Sair",cloudLogout,"Sair da conta neste aparelho"));
+  }else if(cloud.available){
+    bar.appendChild(btn("btn","Entrar / sincronizar",function(){
+      cloud.offlineLocal=false;
+      cloud.screen="login";
+      render();
+    },"Entrar para sincronizar com a nuvem"));
+  }
+  app.appendChild(bar);
+}
+function renderLogin(app){
+  var wrap=el("div","login-wrap no-print");
+  var card=el("section","login-card");
+  var logo=el("div","login-logo");
+  logo.innerHTML=fenixIMG(118,"fenix-login");
+  card.appendChild(logo);
+  var h1=el("h1");
+  h1.innerHTML=brandNameHTML();
+  card.appendChild(h1);
+  card.appendChild(el("p","login-sub","Caixa Frentista e Gerência"));
+  card.appendChild(el("p","login-hint",
+    "Entre para abrir o caixa. Os caixas ficam salvos na nuvem: lançou num "+
+    "computador, aparece no outro. O login fica salvo neste aparelho."));
+  var form=el("form");
+  form.setAttribute("novalidate","");
+  var emailLabel=el("label","field");
+  emailLabel.appendChild(document.createTextNode("E-mail"));
+  var email=el("input","login-input");
+  email.type="email";
+  email.autocomplete="username";
+  email.placeholder="seuemail@exemplo.com";
+  email.value=cloud.loginEmail||"";
+  email.setAttribute("aria-label","E-mail");
+  emailLabel.appendChild(email);
+  form.appendChild(emailLabel);
+  var senhaLabel=el("label","field");
+  senhaLabel.appendChild(document.createTextNode("Senha"));
+  var senha=el("input","login-input");
+  senha.type="password";
+  senha.autocomplete="current-password";
+  senha.placeholder="Sua senha (mínimo 6 caracteres)";
+  senha.setAttribute("aria-label","Senha");
+  senhaLabel.appendChild(senha);
+  form.appendChild(senhaLabel);
+  if(cloud.loginError) card.appendChild(el("p","login-error",cloud.loginError));
+  if(cloud.loginInfo) card.appendChild(el("p","login-ok",cloud.loginInfo));
+  var entrar=btn("login-main",cloud.loginBusy?"Entrando...":"Entrar",null,"Entrar no sistema");
+  entrar.type="submit";
+  entrar.disabled=cloud.loginBusy;
+  form.appendChild(entrar);
+  var criar=btn("login-alt","Criar conta (primeira vez)",function(){
+    cloudLoginAction("criar",email.value.trim(),senha.value);
+  },"Criar conta nova");
+  criar.disabled=cloud.loginBusy;
+  form.appendChild(criar);
+  var esqueci=btn("login-link","Esqueci minha senha",function(){
+    cloudLoginAction("esqueci",email.value.trim(),"");
+  },"Receber e-mail para trocar a senha");
+  esqueci.disabled=cloud.loginBusy;
+  form.appendChild(esqueci);
+  form.addEventListener("submit",function(e){
+    e.preventDefault();
+    cloudLoginAction("entrar",email.value.trim(),senha.value);
+  });
+  card.appendChild(form);
+  card.appendChild(el("p","login-hint",
+    "Primeira vez? Escreva seu e-mail, crie uma senha e toque em Criar conta. "+
+    "Nos outros computadores, entre com o mesmo e-mail e a mesma senha."));
+  if(!navigator.onLine){
+    card.appendChild(el("p","login-error",
+      "Sem internet agora: entrar e sincronizar precisa de conexão. "+
+      "Confira a internet e tente de novo."));
+  }
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v19 · banco na nuvem (Firebase)"));
+  wrap.appendChild(card);
+  app.appendChild(wrap);
+}
+function renderCloudLoading(app){
+  var wrap=el("div","login-wrap no-print");
+  var card=el("section","login-card");
+  var logo=el("div","login-logo");
+  logo.innerHTML=fenixIMG(118,"fenix-login");
+  card.appendChild(logo);
+  var h1=el("h1");
+  h1.innerHTML=brandNameHTML();
+  card.appendChild(h1);
+  card.appendChild(el("p","login-sub","Caixa Frentista e Gerência"));
+  card.appendChild(el("p","login-hint",
+    cloud.user
+      ? "Entrando e sincronizando os caixas com a nuvem..."
+      : "Abrindo o caixa..."));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v19"));
+  wrap.appendChild(card);
+  app.appendChild(wrap);
+}
+function conflictResumo(dados){
+  try{
+    var parsed=JSON.parse(dados);
+    var datas=parsed&&parsed.records?Object.keys(parsed.records).sort():[];
+    return datas.length+" caixa(s)"+
+      (datas.length?": "+datas.map(fmtDateBR).join(", "):"");
+  }catch(e){ return "caixas salvos"; }
+}
+function renderConflict(app){
+  var wrap=el("div","login-wrap no-print");
+  var card=el("section","login-card");
+  card.style.maxWidth="520px";
+  var logo=el("div","login-logo");
+  logo.innerHTML=fenixIMG(92,"fenix-login");
+  card.appendChild(logo);
+  card.appendChild(el("h1","","Quais caixas manter?"));
+  card.appendChild(el("p","login-hint",
+    "Este aparelho e a nuvem têm caixas diferentes. Para não apagar nada "+
+    "sem você saber, escolha qual lado fica valendo. O outro lado é "+
+    "substituído. Se quiser, exporte um backup deste aparelho antes."));
+  if(state.message) card.appendChild(el("p","login-ok",state.message));
+  var nuvem=btn("conflict-choice","",function(){ cloudResolveConflict(true); },
+    "Manter os caixas da nuvem");
+  nuvem.appendChild(el("strong","","Manter os da nuvem"));
+  nuvem.appendChild(el("span","",
+    conflictResumo(cloud.conflict?cloud.conflict.dados:"")+
+    (cloud.conflict&&cloud.conflict.atualizadoEmMs
+      ? " · atualizado em "+new Date(cloud.conflict.atualizadoEmMs)
+          .toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})
+      : "")));
+  card.appendChild(nuvem);
+  var aparelho=btn("conflict-choice","",function(){ cloudResolveConflict(false); },
+    "Manter os caixas deste aparelho");
+  aparelho.appendChild(el("strong","","Manter os deste aparelho"));
+  aparelho.appendChild(el("span","",
+    conflictResumo(dbCanonicalString())+
+    " · estes sobem para a nuvem e passam a valer nos outros computadores"));
+  card.appendChild(aparelho);
+  var backup=btn("login-alt","Exportar backup deste aparelho antes",function(){
+    state.message="";
+    exportBackup();
+  },"Exportar backup JSON deste aparelho");
+  card.appendChild(backup);
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v19"));
+  wrap.appendChild(card);
+  app.appendChild(wrap);
+}
+
 
 /* ---------- estado da tela ---------- */
 var state = {
@@ -1563,7 +2363,10 @@ function saveDay(){
   if(saveDB()){
     state.dirty=false;
     state.savedExists=true;
-    state.message="Caixa de "+fmtDateBR(state.currentDate)+" salvo separado no banco deste navegador. "+
+    state.message="Caixa de "+fmtDateBR(state.currentDate)+" salvo separado"+
+      (cloud.user
+        ? " e sincronizando com a nuvem: ele aparece nos outros computadores. "
+        : " neste aparelho. ")+
       "Para outro dia, troque a DATA DO CAIXA no topo; este dia fica guardado do jeito que está.";
   }else{
     state.message="Não consegui salvar neste navegador. Exporte um backup para não perder os valores.";
@@ -1681,7 +2484,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v18",
+    versao:"18/12/2026 v19",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -1707,9 +2510,9 @@ function exportBackup(){
     ", com empresas e funcionários"+
     (incluiuAberto?". O caixa aberto de "+fmtDateBR(state.currentDate)+
       " foi salvo e entrou no backup":"")+
-    ". Arquivo: "+a.download+". Leve ESSE arquivo JSON para o outro "+
-    "computador, abra o HTML lá e toque em Importar backup escolhendo ele. "+
-    "Só copiar o HTML não leva os dados.");
+    ". Arquivo: "+a.download+". Esse JSON é uma cópia de segurança: no dia a dia "+
+    "quem leva os caixas entre computadores é a nuvem, entrando com o mesmo "+
+    "e-mail e senha. Para restaurar esta cópia, use Importar backup.");
   render();
 }
 /* Aceita o formato atual (records = lista de {date,payload}) e também
@@ -1842,8 +2645,9 @@ function importBackupFile(file){
         state.message="Backup importado com sucesso: "+dates.length+
           " caixa(s) — "+dates.map(fmtDateBR).join(", ")+
           ". O banco deste computador foi substituído pelo do arquivo, "+
-          "sem misturar com o que estava aqui. Confira a lista abaixo e "+
-          "toque em Abrir no dia que quiser ver.";
+          "sem misturar com o que estava aqui"+
+          (cloud.user?", e está sendo enviado para a nuvem":"")+
+          ". Confira a lista abaixo e toque em Abrir no dia que quiser ver.";
         render();
       },
       function(){
@@ -2517,11 +3321,22 @@ function messageNode(){
 }
 function localNotice(){
   var box=el("div","notice");
-  box.innerHTML="<strong>Arquivo HTML com banco neste aparelho:</strong> os caixas e o cadastro "+
-    "ficam salvos no navegador/computador onde este arquivo for aberto. Se abrir em outro "+
-    "aparelho, ele começa com o exemplo de 10/12/2026. Para levar os dados, use "+
-    "<strong>Exportar backup</strong> aqui e <strong>Importar backup</strong> no outro aparelho."+
-    "<br><strong>Versão 18/12/2026 v18:</strong> a "+
+  box.innerHTML="<strong>Banco na nuvem (Firebase):</strong> os caixas, funcionários e empresas "+
+    "ficam salvos na sua conta e <strong>sincronizam entre computadores</strong>: lançou num, "+
+    "aparece no outro, sem carregar backup. Para abrir, entre com seu <strong>e-mail e senha</strong> "+
+    "(o login fica salvo no aparelho). Sem internet, dá para trabalhar na cópia deste aparelho: "+
+    "o aviso no topo mostra <strong>Salvo na nuvem ✓</strong>, <strong>Salvando...</strong> ou "+
+    "<strong>Sem internet — salvo neste aparelho</strong>, e sincroniza sozinho quando a internet voltar. "+
+    "O botão <strong>Sair</strong> fica no topo do painel. "+
+    "<strong>Exportar/Importar backup</strong> continua funcionando como cópia de segurança."+
+    "<br><strong>Versão 18/12/2026 v19:</strong> o banco saiu do navegador e foi para o "+
+    "<strong>Firebase grátis</strong>, com tela de login (entrar, criar conta e esqueci a senha), "+
+    "salvamento automático na nuvem a cada alteração, atualização em tempo real quando outro "+
+    "computador lança, e migração sem perder nada: na primeira entrada, os caixas que já estavam "+
+    "neste aparelho sobem para a nuvem; se a nuvem e o aparelho tiverem caixas diferentes, o "+
+    "sistema pergunta quais manter antes de sobrescrever qualquer um. Layout do relatório, "+
+    "cálculos e telas não mudaram."+
+    "<br><strong>Na v18:</strong> a "+
     "<strong>imagem da fênix agora aparece também na página 1</strong> "+
     "(CAIXA-FRENTISTA), no mesmo tamanho e na mesma posição da página 2 "+
     "(canto superior direito), para as duas páginas ficarem iguais. "+
@@ -3349,6 +4164,9 @@ function panelIcon(paths){
     'stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '+
     'aria-hidden="true">'+paths+'</svg>';
 }
+function nuvemConfirmada(){
+  return !!(cloud.user&&cloud.initialSyncDone&&!cloud.pending);
+}
 function renderPainel(app){
   var c=calc(state.payload);
   var empresa=empresaDoCaixa(state.payload);
@@ -3400,7 +4218,10 @@ function renderPainel(app){
        '<line x1="8" y1="15" x2="8" y2="15"/><line x1="12" y1="15" x2="12" y2="15"/>'+
        '<line x1="16" y1="15" x2="16" y2="15"/><line x1="8" y1="19" x2="16" y2="19"/>')},
     {mode:"banco",title:"Banco de dados dos caixas",
-     desc:savedDates().length+" caixa(s) salvo(s) no total neste aparelho. "+
+     desc:savedDates().length+" caixa(s) salvo(s) no total"+
+       (nuvemConfirmada()?", sincronizados na nuvem. "
+        :cloud.user?", aguardando sincronização com a nuvem. "
+        :" neste aparelho, aguardando entrar para sincronizar. ")+
        "Veja todos os dias salvos, busque por data/período e empresa, abra, "+
        "imprima o relatório, altere a data de um caixa salvo na data errada "+
        "ou exclua um dia.",
@@ -3427,8 +4248,11 @@ function renderPainel(app){
        '<line x1="9" y1="14" x2="9" y2="14"/><line x1="15" y1="14" x2="15" y2="14"/>'+
        '<path d="M10 22v-4h4v4"/>')},
     {mode:"backup",title:"Backup e dias salvos",
-     desc:savedDates().length+" dia(s) salvos no banco deste aparelho. "+
-       "Exportar e importar backup com empresas, funcionários e caixas.",
+     desc:savedDates().length+" dia(s) salvos"+
+       (nuvemConfirmada()?" no banco da nuvem. "
+        :cloud.user?", aguardando sincronização com a nuvem. "
+        :" neste aparelho, aguardando entrar para sincronizar. ")+
+       "Exportar e importar backup (cópia de segurança) com empresas, funcionários e caixas.",
      icon:panelIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'+
        '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}
   ].forEach(function(item){
@@ -3580,7 +4404,8 @@ function renderBanco(app){
   top.appendChild(el("h1","title","BANCO DE DADOS DOS CAIXAS"));
   main.appendChild(top);
   var intro=el("p","small dim",
-    "Todos os caixas salvos neste aparelho, do mais recente para o mais antigo. "+
+    "Todos os caixas salvos"+(nuvemConfirmada()?", sincronizados na nuvem":"")+
+    ", do mais recente para o mais antigo. "+
     "Busque por data/período e empresa, abra um dia no Caixa do dia, imprima o "+
     "relatório daquele dia ou exclua um dia (com confirmação). Salvou um caixa na "+
     "data errada? Toque em Alterar data nele: o caixa inteiro muda para a data "+
@@ -4104,6 +4929,10 @@ function render(){
   var app=document.getElementById("app");
   if(!app) return;
   app.innerHTML="";
+  if(cloud.screen==="login"){ renderLogin(app); return; }
+  if(cloud.screen==="conflito"){ renderConflict(app); return; }
+  if(cloud.screen==="carregando"||cloud.checking){ renderCloudLoading(app); return; }
+  if(state.mode!=="print"&&state.mode!=="printFaltas") renderSyncBar(app);
   if(state.mode==="print"||state.mode==="printFaltas") renderPrint(app);
   else if(state.mode==="painel") renderPainel(app);
   else if(state.mode==="faltas") renderFaltas(app);
@@ -4165,6 +4994,7 @@ function init(){
       e.returnValue="";
     }
   });
+  cloudInit();
   render();
 }
 if(document.getElementById("app")) init();
