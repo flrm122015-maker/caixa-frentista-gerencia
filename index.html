@@ -625,7 +625,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v20)
+   Caixa Frentista e Gerência — arquivo HTML único (v21)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1326,7 +1326,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"18/12/2026 v20"
+      versaoSistema:"18/12/2026 v21"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1737,9 +1737,6 @@ function renderLogin(app){
   h1.innerHTML=brandNameHTML();
   card.appendChild(h1);
   card.appendChild(el("p","login-sub","Caixa Frentista e Gerência"));
-  card.appendChild(el("p","login-hint",
-    "Entre para abrir o caixa. Os caixas ficam salvos na nuvem: lançou num "+
-    "computador, aparece no outro. O login fica salvo neste aparelho."));
   var form=el("form");
   form.setAttribute("novalidate","");
   var emailLabel=el("label","field");
@@ -1777,14 +1774,10 @@ function renderLogin(app){
     cloudLoginAction("entrar",email.value.trim(),senha.value);
   });
   card.appendChild(form);
-  card.appendChild(el("p","login-hint",
-    "Use o mesmo e-mail e a mesma senha em todos os computadores e no celular."));
   if(!navigator.onLine){
-    card.appendChild(el("p","login-error",
-      "Sem internet agora: entrar e sincronizar precisa de conexão. "+
-      "Confira a internet e tente de novo."));
+    card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v20 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v21 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1802,7 +1795,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v20"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v21"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1823,9 +1816,7 @@ function renderConflict(app){
   card.appendChild(logo);
   card.appendChild(el("h1","","Quais caixas manter?"));
   card.appendChild(el("p","login-hint",
-    "Este aparelho e a nuvem têm caixas diferentes. Para não apagar nada "+
-    "sem você saber, escolha qual lado fica valendo. O outro lado é "+
-    "substituído. Se quiser, exporte um backup deste aparelho antes."));
+    "Este aparelho e a nuvem têm caixas diferentes. Escolha qual manter."));
   if(state.message) card.appendChild(el("p","login-ok",state.message));
   var nuvem=btn("conflict-choice","",function(){ cloudResolveConflict(true); },
     "Manter os caixas da nuvem");
@@ -1841,15 +1832,14 @@ function renderConflict(app){
     "Manter os caixas deste aparelho");
   aparelho.appendChild(el("strong","","Manter os deste aparelho"));
   aparelho.appendChild(el("span","",
-    conflictResumo(dbCanonicalString())+
-    " · estes sobem para a nuvem e passam a valer nos outros computadores"));
+    conflictResumo(dbCanonicalString())));
   card.appendChild(aparelho);
   var backup=btn("login-alt","Exportar backup deste aparelho antes",function(){
     state.message="";
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v20"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v21"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2472,7 +2462,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v20",
+    versao:"18/12/2026 v21",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3307,122 +3297,11 @@ function messageNode(){
   p.setAttribute("role","status");
   return p;
 }
-function localNotice(){
-  var box=el("div","notice");
-  box.innerHTML="<strong>Banco na nuvem (Firebase):</strong> os caixas, funcionários e empresas "+
-    "ficam salvos na sua conta e <strong>sincronizam entre computadores</strong>: lançou num, "+
-    "aparece no outro, sem carregar backup. Para abrir, entre com seu <strong>e-mail e senha</strong> "+
-    "(o login fica salvo no aparelho). Sem internet, dá para trabalhar na cópia deste aparelho: "+
-    "o aviso no topo mostra <strong>Salvo na nuvem ✓</strong>, <strong>Salvando...</strong> ou "+
-    "<strong>Sem internet — salvo neste aparelho</strong>, e sincroniza sozinho quando a internet voltar. "+
-    "O botão <strong>Sair</strong> fica no topo do painel. "+
-    "<strong>Exportar/Importar backup</strong> continua funcionando como cópia de segurança."+
-    "<br><strong>Versão 18/12/2026 v20:</strong> a tela de login ficou só com "+
-    "<strong>e-mail, senha, Entrar e Esqueci minha senha</strong>: não dá mais para "+
-    "criar conta nova, só entra quem já tem o login. Sincronização, relatório e "+
-    "cálculos não mudaram."+
-    "<br><strong>Na v19:</strong> o banco saiu do navegador e foi para o "+
-    "<strong>Firebase grátis</strong>, com tela de login por e-mail e senha, "+
-    "salvamento automático na nuvem a cada alteração, atualização em tempo real quando outro "+
-    "computador lança, e migração sem perder nada: na primeira entrada, os caixas que já estavam "+
-    "neste aparelho sobem para a nuvem; se a nuvem e o aparelho tiverem caixas diferentes, o "+
-    "sistema pergunta quais manter antes de sobrescrever qualquer um. Layout do relatório, "+
-    "cálculos e telas não mudaram."+
-    "<br><strong>Na v18:</strong> a "+
-    "<strong>imagem da fênix agora aparece também na página 1</strong> "+
-    "(CAIXA-FRENTISTA), no mesmo tamanho e na mesma posição da página 2 "+
-    "(canto superior direito), para as duas páginas ficarem iguais. "+
-    "Nada mais mudou: layout, paginação em 2 páginas, cálculos, banco de dados "+
-    "e backup continuam os mesmos, e a página 1 continua cabendo numa folha só. "+
-    "<br><strong>Na v17:</strong> corrigida a "+
-    "<strong>quebra de página</strong> do relatório. O "+
-    "<strong>CAIXA-FRENTISTA inteiro cabe numa folha A4 só</strong> no dia normal "+
-    "(linhas e espaçamentos um pouco mais compactos, mesmo layout e mesmas cores), "+
-    "e a <strong>CAIXA-GERÊNCIA sai na página 2</strong>, sem página em branco no "+
-    "meio. Se um dia tiver lançamento demais e não couber numa folha, nenhuma seção "+
-    "parte: o <strong>título vai junto com os valores e o total</strong> para a "+
-    "página seguinte (nada de SOBRAS no fim de uma página e os valores na outra), e "+
-    "a gerência <strong>continua logo depois</strong>, com um espaçamento, na mesma "+
-    "folha em que o frentista terminou. Cálculos, banco de dados e backup não mudaram. "+
-    "<br><strong>Na v16:</strong> corrigido o corte na página da "+
-    "gerência. <strong>DEPÓSITO</strong>, <strong>LANÇAMENTO DE DESPESAS</strong> e "+
-    "<strong>PAGAMENTO DE NOTA</strong> agora aparecem sempre como tabela completa, "+
-    "mesmo sem nenhum lançamento: faixa do título, cabeçalho com bordas "+
-    "(DATA | VALOR, DESCRIÇÃO | VALOR e CLIENTE | VALOR), só 1 linha em branco de "+
-    "respiro e o <strong>Total</strong> alinhado dentro da largura da tabela — sem "+
-    "voltar com as muitas linhas vazias. Com lançamento, sai só o que você preencheu. "+
-    "Conferi também as seções vazias do frentista: título, TOTAL na caixinha vermelha "+
-    "e faixa preta do acumulado, com as bordas completas, nada cortado. Cálculos, "+
-    "banco de dados e backup não mudaram. "+
-    "<br><strong>Na v15:</strong> o relatório não tem mais "+
-    "<strong>campo vazio</strong> embaixo dos lançamentos. Em todas as seções das duas "+
-    "páginas — fechamento, desconto, sangria, notas de abastecimentos, ticket log, "+
-    "getnet, pix CNPJ, pix na máquina, faltas, sobras, resíduos, depósito, despesas e "+
-    "pagamento de nota — só aparece a linha que você preencheu. O resto do relatório "+
-    "continua igual à planilha das fotos. "+
-    "<br><strong>Na v14:</strong> corrigido o backup para "+
-    "usar em vários computadores. <strong>Exportar</strong> agora salva e "+
-    "inclui também o caixa aberto ainda não salvo, e o arquivo sai com "+
-    "data e hora no nome (backup-caixa-....json) para não confundir. "+
-    "<strong>Importar</strong> mostra antes quantos caixas e quais datas o "+
-    "arquivo tem e, ao confirmar, <strong>substitui</strong> o banco deste "+
-    "computador pelo do arquivo, sem misturar com o que já estava no "+
-    "navegador — e abre direto no Banco de dados dos caixas para conferir. "+
-    "Lembrete: só copiar o HTML para outro computador não leva os dados; "+
-    "quem leva é o arquivo JSON do backup, importado lá dentro do HTML. "+
-    "<br><strong>Na v13:</strong> o relatório voltou a ficar "+
-    "<strong>exatamente igual à planilha impressa</strong> das fotos de 16/12/2026, "+
-    "sem mudar nada: topo só com o texto da empresa centralizado, caixinha "+
-    "<strong>DATA</strong> à esquerda com CAIXA-FRENTISTA / CAIXA-GERÊNCIA ao lado, "+
-    "faixas cinza nos títulos, nomes só na SANGRIA, "+
-    "<strong>TOTAL</strong> na caixinha de borda vermelha, valor acumulado na faixa "+
-    "preta à direita, faltas em rosa/vermelho, sobras em azul e, na gerência, as "+
-    "caixinhas verdes de ABERTURA e FECHAMENTO - GERÊNCIA com as tabelas estreitas "+
-    "à esquerda e no centro. Só o relatório impresso mudou: cálculos, banco de dados, "+
-    "alterar data e o painel continuam como estavam. "+
-    "<br><strong>Na v12:</strong> corrigido o relatório com poucos "+
-    "funcionários. Com 3 funcionários (como no caixa de 16/12/2026), o valor do "+
-    "<strong>TOTAL</strong> saía pulado para fora da tabela e a planilha ficava "+
-    "encostada na esquerda da folha. Agora a tabela do relatório sempre ocupa a "+
-    "<strong>largura útil inteira do A4, centralizada no papel</strong>, com 1, 2, 3, 4 "+
-    "ou mais funcionários: as colunas se distribuem igualmente pela largura e as "+
-    "linhas de total e subtotal acumulado ficam alinhadas <strong>dentro</strong> da "+
-    "tabela, com o sinal (+/-), a palavra TOTAL e o valor dentro das bordas. "+
-    "Cálculos e dados salvos não mudaram. "+
-    "<br><strong>Na v11:</strong> agora dá para corrigir a data de um "+
-    "caixa salvo na data errada, sem refazer nada. No <strong>Banco de dados dos "+
-    "caixas</strong>, cada caixa tem o botão <strong>Alterar data</strong> (também tem "+
-    "na tela do Caixa do dia): escolha a data certa, confirme, e o caixa inteiro — "+
-    "funcionários, lançamentos, gerência e empresa — muda para a data certa, e a data "+
-    "errada sai do banco. Se já existir um caixa salvo na data de destino, a troca é "+
-    "bloqueada com aviso: nada é sobrescrito nem misturado. "+
-    "<br><strong>Na v10:</strong> relatório claro nas duas páginas "+
-    "(Caixa-Frentista e Caixa-Gerência), do jeito aprovado nas prévias: topo branco com a "+
-    "sua fênix, nome, CNPJ e endereço em texto escuro; faixa do caixa e data em fundo "+
-    "branco; nomes dos funcionários em fundo branco; títulos das seções em cinza bem "+
-    "claro, centralizados, sem faixas vermelhas; sem linhas pretas — totais, subtotais, "+
-    "abertura e resultado em fundo branco, só em negrito; faltas em vermelho e sobras em "+
-    "verde; e no fim da página da gerência fica <strong>só o valor</strong>, sem o escrito "+
-    "FECHAMENTO - GERÊNCIA. E agora tem o cartão <strong>Banco de dados dos caixas</strong> "+
-    "no painel: lista todos os caixas salvos (data, empresa, funcionários, resultado, "+
-    "faltas e fechamento-gerência), com busca por data/período e empresa, Abrir, "+
-    "Imprimir relatório, excluir dia com confirmação e o backup na mesma tela. "+
-    "Os cálculos e os dados já salvos não mudaram. "+
-    "<br><strong>Na v7:</strong> corrigidos os nomes que ainda apareciam em "+
-    "<strong>FUNCIONÁRIOS DESTE DIA</strong>. Dia salvo <strong>sem nenhum valor lançado</strong> "+
-    "(frentistas e gerência zerados/vazios) teve os funcionários removidos automaticamente nesta "+
-    "atualização e abre <strong>sem nenhum nome</strong>, para você incluir quem trabalhou na "+
-    "sequência que quiser — sem apagar um por um. Dia com qualquer valor lançado ficou intacto "+
-    "(o 10/12/2026 continua igual). Dia novo abre sem funcionário e não salva sozinho. "+
-    "E em <strong>FUNCIONÁRIOS DESTE DIA</strong> agora tem o botão "+
-    "<strong>Remover todos os funcionários deste dia</strong>, com confirmação, para tirar todos "+
-    "de uma vez quando quiser recomeçar a sequência. "+
-    "Continuam: cada seção começa com somente 1 campo de preenchimento (frentistas e gerência; "+
-    "para mais espaço, + Adicionar linha), botão <strong>Limpar tudo</strong> que apaga só os "+
-    "valores daquele dia e mantém as colunas já adicionadas, painel do Auto Posto Fênix, faltas "+
-    "em vermelho (sobras em verde), empresa do caixa com CNPJ e endereço no relatório com a fênix "+
-    "no topo, DATA DO CAIXA bem visível e títulos centralizados.";
-  return box;
+function versionStamp(){
+  var p=el("p","small dim","Versão 18/12/2026 v21");
+  p.style.margin="0";
+  p.style.textAlign="center";
+  return p;
 }
 
 function sectionEditor(s,c){
@@ -3467,15 +3346,7 @@ function sectionEditor(s,c){
     }else doRemove();
   }
 
-  if(p.funcionarios.length===0){
-    var semFunc=el("p","small dim",
-      "Sem funcionário neste dia ainda. Adicione quem trabalhou em FUNCIONÁRIOS DESTE DIA, "+
-      "acima, e o campo de "+s.title+" aparece aqui para lançar.");
-    semFunc.style.margin="8px 0 0";
-    semFunc.style.textAlign="center";
-    section.appendChild(semFunc);
-    return section;
-  }
+  if(p.funcionarios.length===0) return section;
   if(isDesktop()){
     var grid=el("div","grid-inputs");
     grid.style.gridTemplateColumns="2rem repeat("+p.funcionarios.length+", minmax(84px, 1fr)) 2rem";
@@ -3536,7 +3407,7 @@ function sectionEditor(s,c){
   }
 
   if(rows.length===0){
-    var emptyMsg=el("p","small dim","Nenhuma linha nesta seção. Na impressão sai só o título e o total R$ 0,00.");
+    var emptyMsg=el("p","small dim","Nenhuma linha nesta seção.");
     emptyMsg.style.margin="8px 0 0";
     section.appendChild(emptyMsg);
   }
@@ -3564,15 +3435,7 @@ function computedSection(title,values,totalCents,sign,bindKey,c){
   head.appendChild(line);
   section.appendChild(head);
   var field = title==="FALTAS"?"falta":title==="SOBRAS"?"sobra":"residuo";
-  if(p.funcionarios.length===0){
-    var semFuncComp=el("p","small dim",
-      "Sem funcionário neste dia ainda: "+title.toLowerCase()+" aparecem depois que você "+
-      "adicionar quem trabalhou e lançar os valores.");
-    semFuncComp.style.margin="8px 0 0";
-    semFuncComp.style.textAlign="center";
-    section.appendChild(semFuncComp);
-    return section;
-  }
+  if(p.funcionarios.length===0) return section;
   if(isDesktop()){
     var grid=el("div","grid-inputs");
     grid.style.gridTemplateColumns="2rem repeat("+p.funcionarios.length+", minmax(84px, 1fr)) 2rem";
@@ -3673,7 +3536,7 @@ function gerenciaList(title,kind,totalCents,bindKey){
   });
   section.appendChild(list);
   if(items.length===0){
-    var emptyGerMsg=el("p","small dim","Nenhuma linha nesta seção. Na impressão sai só o título e o total R$ 0,00.");
+    var emptyGerMsg=el("p","small dim","Nenhuma linha nesta seção.");
     emptyGerMsg.style.margin="8px 0 0";
     section.appendChild(emptyGerMsg);
   }
@@ -3737,14 +3600,6 @@ function renderCaixa(app){
     askMoveDate(state.currentDate);
   },"Alterar a data deste caixa sem refazer os lançamentos"));
   dateBar.appendChild(moveRow);
-  dateBar.appendChild(el("p","date-hint",
-    "Para lançar outro dia, troque a data acima: o caixa daquele dia abre na hora. "+
-    "Dia já salvo com valores vem com os funcionários e valores dele; dia novo — e dia salvo "+
-    "sem nenhum valor lançado — abre em branco e sem nenhum funcionário, para você adicionar "+
-    "quem trabalhou naquele dia, na sua sequência. "+
-    "Cada data salva separada — trocar de dia não apaga nem mistura os outros. "+
-    "Salvou este caixa na data errada? Toque em Alterar data deste caixa: ele inteiro "+
-    "(funcionários, lançamentos, gerência e empresa) muda para a data certa, sem refazer nada."));
   headWrap.appendChild(dateBar);
 
   /* Empresa deste caixa: escolhida do cadastro, salva junto com o dia e
@@ -3783,7 +3638,7 @@ function renderCaixa(app){
   if(empresaAtual.endereco) empresaInfo.push(empresaAtual.endereco);
   empresaBar.appendChild(el("p","empresa-info",
     empresaInfo.length?empresaInfo.join("  ·  "):
-    "Sem CNPJ/endereço cadastrados: cadastre na tela Empresas para sair no relatório."));
+    "Sem CNPJ/endereço cadastrados."));
   headWrap.appendChild(empresaBar);
 
   var row1=el("div","row-center");
@@ -3816,7 +3671,6 @@ function renderCaixa(app){
   app.appendChild(header);
 
   var main=el("main","wrap grid no-print");
-  main.appendChild(localNotice());
 
   /* resumo */
   var summary=el("section","summary");
@@ -3844,7 +3698,7 @@ function renderCaixa(app){
   main.appendChild(summary);
   var warn=el("p","amber"+(c.resultado!==0?"":" hidden"),
     c.resultado!==0
-      ? "O resultado ainda não zerou ("+fmt(c.resultado)+"). Confira os lançamentos — falta ou sobra grande costuma ser valor lançado no funcionário errado."
+      ? "Resultado ainda não zerou: "+fmt(c.resultado)+"."
       : "");
   warn.id="resultado-aviso";
   main.appendChild(warn);
@@ -3855,11 +3709,6 @@ function renderCaixa(app){
   if(p.funcionarios.length===0){
     var emptyEmp=el("div","empty-emp");
     emptyEmp.appendChild(el("div","empty-emp-title","Nenhum funcionário neste dia ainda"));
-    emptyEmp.appendChild(el("p","",
-      "O dia novo abre sem ninguém, de propósito: ninguém do cadastro entra sozinho. "+
-      "Para começar, escolha abaixo quem trabalhou neste dia e toque em Adicionar ao dia. "+
-      "Repita para cada pessoa — o mesmo nome pode entrar de novo como outra coluna. "+
-      "Depois é só lançar os valores nas seções e tocar em Salvar."));
     empSection.appendChild(emptyEmp);
   }else if(isDesktop()){
     var grid=el("div","grid-inputs");
@@ -3917,10 +3766,6 @@ function renderCaixa(app){
     nameInput.addEventListener("blur",function(){ render(); });
     nameLabel.appendChild(nameInput);
     empSection.appendChild(nameLabel);
-    var hint=el("p","small dim",
-      "No celular você lança um funcionário por vez: toque no nome acima e preencha as seções abaixo.");
-    hint.style.margin="6px 0 0";
-    empSection.appendChild(hint);
     var removeMobile=btn("btn btn-danger-text",
       "Remover "+(p.funcionarios[state.emp]||"")+" deste dia",function(){
         removeColumnFromDay(state.emp);
@@ -3937,12 +3782,6 @@ function renderCaixa(app){
     removeAllBtn.style.width="100%";
     removeAllBtn.style.marginTop="10px";
     empSection.appendChild(removeAllBtn);
-    var removeAllHint=el("p","small dim",
-      "Tira todos os nomes acima de uma vez (pede confirmação antes), para você incluir "+
-      "quem trabalhou na sequência que quiser. Não precisa apagar um por um.");
-    removeAllHint.style.margin="6px 0 0";
-    removeAllHint.style.textAlign="center";
-    empSection.appendChild(removeAllHint);
   }
 
   /* adicionar funcionário ao dia */
@@ -3954,9 +3793,7 @@ function renderCaixa(app){
   if(notInDay.length){
     var addRow=el("div","row");
     var selLabel=el("label","field grow");
-    selLabel.appendChild(document.createTextNode(p.funcionarios.length===0
-      ? "Adicionar o primeiro funcionário: escolha do cadastro quem trabalhou neste dia"
-      : "Adicionar funcionário do cadastro a este dia (pode repetir o mesmo nome)"));
+    selLabel.appendChild(document.createTextNode("Adicionar funcionário"));
     var select=el("select","input left");
     select.setAttribute("aria-label","Funcionário do cadastro para adicionar ao dia");
     notInDay.forEach(function(f){
@@ -3974,7 +3811,7 @@ function renderCaixa(app){
   var newRow=el("div","row");
   newRow.style.marginTop="8px";
   var newLabel=el("label","field grow");
-  newLabel.appendChild(document.createTextNode("Cadastrar pessoa nova e já adicionar a este dia"));
+  newLabel.appendChild(document.createTextNode("Pessoa nova"));
   var newInput=el("input","input left upper");
   newInput.type="text";
   newInput.placeholder="Nome da pessoa";
@@ -3989,24 +3826,9 @@ function renderCaixa(app){
     cadastroAdd(name,true);
   }));
   addBox.appendChild(newRow);
-  var cadHint=el("p","small dim",
-    "O mesmo nome pode repetir no dia: cada vez que adicionar, entra outra coluna dele. "+
-    "Para editar, desativar, reordenar ou excluir nomes, toque em Funcionários no menu do topo.");
-  cadHint.style.margin="6px 0 0";
-  addBox.appendChild(cadHint);
   empSection.appendChild(addBox);
   main.appendChild(empSection);
 
-  var rowsHint=el("p","small dim",
-    (p.funcionarios.length===0
-      ? "As seções abaixo ganham os campos assim que você adicionar o primeiro funcionário acima. "
-      : "")+
-    "Cada seção começa com somente 1 campo. Se precisar de mais espaço, use + Adicionar linha na seção; "+
-    "para tirar uma linha, toque em Excluir (ou no −) ao lado dela. "+
-    "O botão Limpar tudo, no topo, apaga de uma vez todas as informações deste dia e volta cada seção "+
-    "para 1 campo vazio. A impressão mostra só linha preenchida.");
-  rowsHint.style.margin="0";
-  main.appendChild(rowsHint);
   main.appendChild(el("h2","section-title","CAIXA-FRENTISTA — "+fmtDateBR(state.currentDate)));
   SECTIONS.forEach(function(s){ main.appendChild(sectionEditor(s,c)); });
   main.appendChild(computedSection("FALTAS",c.falta,c.totalFaltas,"-","totalFaltas",c));
@@ -4195,7 +4017,7 @@ function renderPainel(app){
   });
   hero.appendChild(stats);
   main.appendChild(hero);
-  main.appendChild(messageNode());
+  if(state.message) main.appendChild(messageNode());
 
   var cards=el("section","panel-cards");
   cards.setAttribute("aria-label","Telas do sistema");
@@ -4264,7 +4086,7 @@ function renderPainel(app){
     cards.appendChild(card);
   });
   main.appendChild(cards);
-  main.appendChild(localNotice());
+  main.appendChild(versionStamp());
   app.appendChild(main);
 }
 
@@ -4274,13 +4096,6 @@ function renderEmpresas(app){
   var top=el("div","row-center");
   top.appendChild(el("h1","title","CADASTRO DE EMPRESAS"));
   main.appendChild(top);
-  var intro=el("p","small dim",
-    "Cadastre cada empresa com nome, CNPJ e endereço. No Caixa do dia você escolhe "+
-    "qual empresa é aquele caixa, e o relatório sai com a fênix, o nome, o CNPJ e o "+
-    "endereço da empresa escolhida. A empresa padrão é usada no caixa novo e nos "+
-    "dias antigos que ainda não têm empresa salva.");
-  intro.style.margin="0";
-  main.appendChild(intro);
   main.appendChild(messageNode());
 
   var newSection=el("section","card");
@@ -4385,7 +4200,6 @@ function renderEmpresas(app){
     listSection.appendChild(box);
   });
   main.appendChild(listSection);
-  main.appendChild(localNotice());
   app.appendChild(main);
 }
 
@@ -4395,15 +4209,6 @@ function renderBanco(app){
   var top=el("div","row-center");
   top.appendChild(el("h1","title","BANCO DE DADOS DOS CAIXAS"));
   main.appendChild(top);
-  var intro=el("p","small dim",
-    "Todos os caixas salvos"+(nuvemConfirmada()?", sincronizados na nuvem":"")+
-    ", do mais recente para o mais antigo. "+
-    "Busque por data/período e empresa, abra um dia no Caixa do dia, imprima o "+
-    "relatório daquele dia ou exclua um dia (com confirmação). Salvou um caixa na "+
-    "data errada? Toque em Alterar data nele: o caixa inteiro muda para a data "+
-    "certa, sem refazer nada. Abrir e imprimir não apagam nem alteram os outros dias.");
-  intro.style.margin="0";
-  main.appendChild(intro);
   main.appendChild(messageNode());
 
   var allDates=savedDates();
@@ -4453,11 +4258,6 @@ function renderBanco(app){
   empresaLabel.appendChild(empresaSelect);
   searchGrid.appendChild(empresaLabel);
   searchSection.appendChild(searchGrid);
-  var searchHint=el("p","small dim",
-    "Para um dia só, coloque a mesma data na inicial e na final. "+
-    "Deixe em branco para ver todos os dias.");
-  searchHint.style.margin="8px 0 0";
-  searchSection.appendChild(searchHint);
   if(state.bancoFrom||state.bancoTo||state.bancoEmpresa){
     var clearSearch=btn("btn","Limpar busca (mostrar todos)",function(){
       state.bancoFrom=""; state.bancoTo=""; state.bancoEmpresa="";
@@ -4480,12 +4280,9 @@ function renderBanco(app){
   listSection.appendChild(el("h2","",
     "CAIXAS SALVOS — MOSTRANDO "+filtered.length+" DE "+allDates.length));
   if(allDates.length===0){
-    listSection.appendChild(el("p","small dim",
-      "Nenhum caixa salvo ainda. Lance um dia no Caixa do dia e toque em Salvar: "+
-      "ele aparece aqui no banco de dados."));
+    listSection.appendChild(el("p","small dim","Nenhum caixa salvo ainda."));
   }else if(filtered.length===0){
-    listSection.appendChild(el("p","small dim",
-      "Nenhum caixa salvo nesse período/empresa. Limpe a busca para ver todos."));
+    listSection.appendChild(el("p","small dim","Nenhum caixa nesse período/empresa."));
   }else{
     var list=el("div","banco-list");
     filtered.forEach(function(date){
@@ -4543,13 +4340,6 @@ function renderBanco(app){
   /* backup acessível também nesta tela */
   var backupSection=el("section","card");
   backupSection.appendChild(el("h2","","BACKUP DO BANCO (JSON)"));
-  var backupHint=el("p","small dim",
-    "Exportar gera o arquivo backup-caixa-....json com data e hora, com "+
-    "empresas, funcionários e todos os caixas (inclui o caixa aberto ainda "+
-    "não salvo). No outro computador, abra o HTML e Importe esse arquivo: "+
-    "o banco de lá é substituído pelo do backup, sem misturar.");
-  backupHint.style.margin="6px 0 0";
-  backupSection.appendChild(backupHint);
   var backupRow=el("div","row-center");
   backupRow.style.marginTop="10px";
   backupRow.appendChild(btn("btn-primary grow","Exportar backup (JSON)",exportBackup));
@@ -4566,7 +4356,6 @@ function renderBanco(app){
   backupSection.appendChild(backupRow);
   main.appendChild(backupSection);
 
-  main.appendChild(localNotice());
   app.appendChild(main);
 }
 
@@ -4576,17 +4365,6 @@ function renderBackup(app){
   var top=el("div","row-center");
   top.appendChild(el("h1","title","BACKUP E DIAS SALVOS"));
   main.appendChild(top);
-  var intro=el("p","small dim",
-    "Para usar em outro computador: 1) aqui, toque em Exportar backup e "+
-    "guarde o arquivo backup-caixa-....json (ele sai com data e hora e leva "+
-    "empresas, funcionários e todos os caixas, incluindo o caixa aberto "+
-    "ainda não salvo); 2) leve esse arquivo para o outro computador; "+
-    "3) lá, abra este HTML, toque em Importar backup e escolha o arquivo. "+
-    "A tela mostra quantos caixas e quais datas o arquivo tem e, ao "+
-    "confirmar, o banco daquele computador é substituído pelo do arquivo, "+
-    "sem misturar. Só copiar o HTML não leva os dados.");
-  intro.style.margin="0";
-  main.appendChild(intro);
   main.appendChild(messageNode());
 
   var backupSection=el("section","card");
@@ -4631,7 +4409,6 @@ function renderBackup(app){
     datesSection.appendChild(ul);
   }
   main.appendChild(datesSection);
-  main.appendChild(localNotice());
   app.appendChild(main);
 }
 
@@ -4641,14 +4418,6 @@ function renderFuncionarios(app){
   var top=el("div","row-center");
   top.appendChild(el("h1","title","CADASTRO DE FUNCIONÁRIOS"));
   main.appendChild(top);
-  var intro=el("p","small dim",
-    "Cadastre o nome de cada pessoa aqui: este cadastro é a lista para você escolher na tela "+
-    "do caixa. Dia novo abre SEM nenhum funcionário — ninguém entra sozinho; em FUNCIONÁRIOS "+
-    "DESTE DIA você adiciona manualmente quem trabalhou naquele dia. O mesmo nome pode repetir "+
-    "(outra coluna), no cadastro e no dia. Renomear, desativar ou excluir aqui não muda dias "+
-    "já salvos nem reimpressões — cada dia guarda os nomes daquele dia.");
-  intro.style.margin="0";
-  main.appendChild(intro);
   main.appendChild(messageNode());
 
   var newSection=el("section","card");
@@ -4680,8 +4449,7 @@ function renderFuncionarios(app){
   var listSection=el("section","card");
   listSection.appendChild(el("h2","","FUNCIONÁRIOS CADASTRADOS ("+db.funcionarios.length+")"));
   if(db.funcionarios.length===0){
-    listSection.appendChild(el("p","small dim",
-      "Nenhum funcionário cadastrado. Cadastre a primeira pessoa acima."));
+    listSection.appendChild(el("p","small dim","Nenhum funcionário cadastrado."));
   }
   db.funcionarios.forEach(function(f,idx){
     var rowLine=el("div","emp-admin-row");
@@ -4715,7 +4483,6 @@ function renderFuncionarios(app){
     listSection.appendChild(rowLine);
   });
   main.appendChild(listSection);
-  main.appendChild(localNotice());
   app.appendChild(main);
 }
 
@@ -4726,11 +4493,6 @@ function renderFaltas(app){
   var top=el("div","row-center");
   top.appendChild(el("h1","title","FALTAS POR FUNCIONÁRIO"));
   main.appendChild(top);
-  var intro=el("p","small dim",
-    "Soma as faltas de cada funcionário nos dias já salvos no banco. "+
-    "Alterações ainda não salvas não entram neste relatório.");
-  intro.style.margin="0";
-  main.appendChild(intro);
 
   var filter=el("section","card");
   var filterRow=el("div","row");
@@ -4790,8 +4552,7 @@ function renderFaltas(app){
   var periodLine=el("p","small dim");
   periodLine.style.margin="0";
   periodLine.innerHTML="Período: <strong>"+esc(periodoLabel(data.from,data.to))+"</strong> · "+
-    data.daysConsidered+" dia(s) salvos considerados. "+
-    "Toque em um funcionário para ver o detalhe dia a dia.";
+    data.daysConsidered+" dia(s) salvos considerados.";
   main.appendChild(periodLine);
 
   var tableWrap=el("div","card");
@@ -4894,8 +4655,10 @@ function renderPrint(app){
   headWrap.appendChild(rowLine);
   var hint=el("p","small dim",
     isFaltas
-      ? "Prévia do relatório de faltas (A4). Se o botão não abrir a impressão aqui dentro, use a opção de imprimir do navegador/aparelho nesta tela."
-      : "Prévia de "+fmtDateBR(state.printDay?state.printDay.date:state.currentDate)+": página 1 CAIXA-FRENTISTA, página 2 CAIXA-GERÊNCIA (A4). Se o botão não abrir a impressão aqui dentro, use a opção de imprimir do navegador/aparelho nesta tela.");
+      ? "Prévia A4 — Faltas por funcionário. Se não imprimir, use imprimir do navegador."
+      : "Prévia A4 de "+fmtDateBR(state.printDay?state.printDay.date:state.currentDate)+
+        ": página 1 CAIXA-FRENTISTA, página 2 CAIXA-GERÊNCIA. "+
+        "Se não imprimir, use imprimir do navegador.");
   hint.style.margin="6px 0 0";
   headWrap.appendChild(hint);
   header.appendChild(headWrap);
@@ -4949,27 +4712,11 @@ function init(){
   if(db.records[today]){
     state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[today])));
     state.savedExists=true;
-    state.message=(migratedEmptyDaysV7.indexOf(today)>=0
-      ? "Painel do Auto Posto Fênix. O caixa de hoje, "+fmtDateBR(today)+
-        ", estava salvo sem nenhum valor lançado, então os nomes que a versão anterior "+
-        "colocou sozinha foram removidos automaticamente: toque em Caixa do dia e inclua "+
-        "quem trabalhou hoje, na sequência que você quiser."
-      : state.payload.funcionarios.length===0
-        ? "Painel do Auto Posto Fênix. O caixa de hoje, "+fmtDateBR(today)+
-          ", está salvo sem nenhum funcionário: toque em Caixa do dia e adicione quem trabalhou hoje."
-        : "Painel do Auto Posto Fênix. O caixa de hoje, "+fmtDateBR(today)+
-          ", já está salvo e aberto: toque em Caixa do dia para conferir ou imprimir.");
   }else{
     state.payload=blankPayload([]);
     state.savedExists=false;
-    var latest=savedDates()[0];
-    state.message="Painel do Auto Posto Fênix. Toque em Caixa do dia para lançar o caixa de hoje, "+
-      fmtDateBR(today)+": ele abre sem nenhum funcionário, e você adiciona quem trabalhou hoje."+
-      (latest
-        ? " O último dia salvo ("+fmtDateBR(latest)+") continua guardado: para abrir ele, "+
-          "troque a DATA DO CAIXA no topo da tela do caixa ou toque em Último dia salvo."
-        : "");
   }
+  state.message="";
   state.dirty=false;
   var mq=window.matchMedia("(min-width: 900px)");
   var lastDesktop=mq.matches;
