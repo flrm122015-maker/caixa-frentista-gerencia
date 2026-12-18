@@ -625,7 +625,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v19)
+   Caixa Frentista e Gerência — arquivo HTML único (v20)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1326,7 +1326,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"18/12/2026 v19"
+      versaoSistema:"18/12/2026 v20"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1541,13 +1541,8 @@ function cloudAuthErrorPT(err){
   if(code==="auth/invalid-email") return "Esse e-mail não parece válido. Confira e tente de novo.";
   if(code==="auth/user-not-found"||code==="auth/invalid-credential"||
      code==="auth/wrong-password")
-    return "E-mail ou senha não conferem. Confira a senha e tente de novo. "+
-      "Se ainda não tem conta, toque em Criar conta. Se esqueceu, toque em Esqueci minha senha.";
-  if(code==="auth/email-already-in-use")
-    return "Este e-mail já tem conta. Toque em Entrar com a sua senha "+
-      "(ou em Esqueci minha senha, se não lembrar dela).";
-  if(code==="auth/weak-password")
-    return "A senha precisa ter pelo menos 6 caracteres. Escolha uma senha maior.";
+    return "E-mail ou senha não conferem. Confira e tente de novo. "+
+      "Se esqueceu a senha, toque em Esqueci minha senha.";
   if(code==="auth/network-request-failed")
     return "Sem internet agora, não consegui falar com a nuvem. "+
       "Confira a conexão e tente de novo.";
@@ -1577,8 +1572,7 @@ function cloudLoginAction(acao,email,senha){
   cloud.loginBusy=true;
   render();
   var promessa;
-  if(acao==="criar") promessa=cloud.auth.createUserWithEmailAndPassword(email,senha);
-  else if(acao==="esqueci") promessa=cloud.auth.sendPasswordResetEmail(email);
+  if(acao==="esqueci") promessa=cloud.auth.sendPasswordResetEmail(email);
   else promessa=cloud.auth.signInWithEmailAndPassword(email,senha);
   promessa.then(function(){
     cloud.loginBusy=false;
@@ -1587,7 +1581,7 @@ function cloudLoginAction(acao,email,senha){
         "Abra ele, troque a senha e volte aqui para entrar.";
       render();
     }
-    /* Entrar/criar: quem abre o sistema é o onAuthStateChanged,
+    /* Entrar: quem abre o sistema é o onAuthStateChanged,
        depois de sincronizar com a nuvem. */
   }).catch(function(err){
     cloud.loginBusy=false;
@@ -1773,11 +1767,6 @@ function renderLogin(app){
   entrar.type="submit";
   entrar.disabled=cloud.loginBusy;
   form.appendChild(entrar);
-  var criar=btn("login-alt","Criar conta (primeira vez)",function(){
-    cloudLoginAction("criar",email.value.trim(),senha.value);
-  },"Criar conta nova");
-  criar.disabled=cloud.loginBusy;
-  form.appendChild(criar);
   var esqueci=btn("login-link","Esqueci minha senha",function(){
     cloudLoginAction("esqueci",email.value.trim(),"");
   },"Receber e-mail para trocar a senha");
@@ -1789,14 +1778,13 @@ function renderLogin(app){
   });
   card.appendChild(form);
   card.appendChild(el("p","login-hint",
-    "Primeira vez? Escreva seu e-mail, crie uma senha e toque em Criar conta. "+
-    "Nos outros computadores, entre com o mesmo e-mail e a mesma senha."));
+    "Use o mesmo e-mail e a mesma senha em todos os computadores e no celular."));
   if(!navigator.onLine){
     card.appendChild(el("p","login-error",
       "Sem internet agora: entrar e sincronizar precisa de conexão. "+
       "Confira a internet e tente de novo."));
   }
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v19 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v20 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1814,7 +1802,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v19"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v20"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1861,7 +1849,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v19"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v20"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2484,7 +2472,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v19",
+    versao:"18/12/2026 v20",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3329,8 +3317,12 @@ function localNotice(){
     "<strong>Sem internet — salvo neste aparelho</strong>, e sincroniza sozinho quando a internet voltar. "+
     "O botão <strong>Sair</strong> fica no topo do painel. "+
     "<strong>Exportar/Importar backup</strong> continua funcionando como cópia de segurança."+
-    "<br><strong>Versão 18/12/2026 v19:</strong> o banco saiu do navegador e foi para o "+
-    "<strong>Firebase grátis</strong>, com tela de login (entrar, criar conta e esqueci a senha), "+
+    "<br><strong>Versão 18/12/2026 v20:</strong> a tela de login ficou só com "+
+    "<strong>e-mail, senha, Entrar e Esqueci minha senha</strong>: não dá mais para "+
+    "criar conta nova, só entra quem já tem o login. Sincronização, relatório e "+
+    "cálculos não mudaram."+
+    "<br><strong>Na v19:</strong> o banco saiu do navegador e foi para o "+
+    "<strong>Firebase grátis</strong>, com tela de login por e-mail e senha, "+
     "salvamento automático na nuvem a cada alteração, atualização em tempo real quando outro "+
     "computador lança, e migração sem perder nada: na primeira entrada, os caixas que já estavam "+
     "neste aparelho sobem para a nuvem; se a nuvem e o aparelho tiverem caixas diferentes, o "+
