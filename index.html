@@ -493,7 +493,8 @@
 
   /* ---------- Relatório igual à planilha impressa (fotos de 16/12/2026) ----------
      Página 1 e 2 reproduzem o layout original, sem mudar nada: topo só com
-     texto serifado centralizado, caixinha DATA à esquerda, faixas cinza,
+     texto serifado centralizado, caixinha DATA à esquerda, título do
+     caixa centralizado na folha, faixas cinza,
      TOTAL em caixinha de borda vermelha, acumulado em faixa preta à direita,
      sem linhas/campos vazios (só o que foi lançado) e gerência com tabelas
      estreitas à esquerda/centro.
@@ -510,14 +511,21 @@
   .p-sheet-head .p-sheet-end{font-size:9.5pt;line-height:1.25;text-transform:uppercase}
   .p-sheet-fenix{position:absolute;right:0;top:2mm;width:15mm;height:15mm;
     object-fit:cover;border:none;border-radius:0}
-  .p-date-line{display:flex;align-items:flex-end;gap:3mm;margin:4mm 0 2.2mm}
+  /* Título do caixa (CAIXA-FRENTISTA / CAIXA-GERÊNCIA) centralizado na
+     largura da folha, na mesma linha da caixinha DATA, que continua à
+     esquerda onde sempre esteve. O título é absoluto para o centro dele
+     ser o centro da página, sem empurrar a DATA nem mudar a altura da
+     linha (a paginação em 2 páginas continua igual). */
+  .p-date-line{display:flex;align-items:flex-end;gap:3mm;margin:4mm 0 2.2mm;
+    position:relative}
   .p-date-box{display:flex;border:1.2px solid #000;background:#fff}
   .p-date-box .p-date-label{font-weight:bold;font-size:10pt;text-align:center;
     padding:1.2mm 0;width:24mm;border-right:1.2px solid #000}
   .p-date-box .p-date-value{font-size:10.5pt;text-align:center;
     padding:1.2mm 0;width:26mm}
   .p-date-line .p-sheet-title{font-size:15pt;font-weight:bold;letter-spacing:.01em;
-    line-height:1;padding-bottom:.6mm}
+    line-height:1;padding-bottom:.6mm;position:absolute;left:0;right:0;bottom:0;
+    text-align:center;pointer-events:none}
   .print-page.p-sheet table.p-frentista{width:100%}
   /* Cada seção do frentista é uma tabela própria: na impressão ela nunca
      parte no meio — se não couber no resto da folha, vai inteira (título,
@@ -631,7 +639,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v22)
+   Caixa Frentista e Gerência — arquivo HTML único (v23)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1332,7 +1340,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"18/12/2026 v22"
+      versaoSistema:"18/12/2026 v23"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1783,7 +1791,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v22 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v23 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1801,7 +1809,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v22"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v23"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1845,7 +1853,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v22"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v23"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2468,7 +2476,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v22",
+    versao:"18/12/2026 v23",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -2969,7 +2977,8 @@ function printColgroupHTML(cols){
 }
 /* Cabeçalho do relatório igual ao da planilha impressa: só texto serifado
    centralizado (empresa, CNPJ e endereço do cadastro, em maiúsculas),
-   caixinha DATA à esquerda e o título do caixa ao lado dela, fora da caixa.
+   caixinha DATA à esquerda e o título do caixa centralizado na largura
+   da folha, na mesma linha da DATA, fora da caixa.
    A fênix pequena no canto superior direito aparece nas duas páginas
    (frentista e gerência), mesmo tamanho e mesma posição. Como ela é
    absoluta, não aumenta a altura do cabeçalho nem a paginação. */
@@ -3304,7 +3313,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 18/12/2026 v22");
+  var p=el("p","small dim","Versão 18/12/2026 v23");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
