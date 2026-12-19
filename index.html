@@ -570,20 +570,27 @@
     font-style:italic;font-weight:bold;background:#fff}
   .print-page.p-sheet td.p-falta-cell{background:#f9dede;color:#c00000}
   .print-page.p-sheet td.p-sobra-cell{background:#d7e1f2;color:#000}
-  /* gerência: caixinhas e tabelas estreitas, como na foto */
-  .p-ger-box{border:1.2px solid #000;background:#fff;width:23%;margin-left:24%}
+  /* gerência (v24, foto da planilha original de 04/12/2026): ABERTURA e
+     FECHAMENTO centralizados na folha, logo abaixo do título; coluna
+     esquerda estreita (NOTAS ABERTURA + DEPÓSITO, mesma largura, alinhadas
+     à esquerda) e coluna direita mais larga (NOTAS FECHAMENTO, DESPESAS e
+     PAGAMENTO DE NOTA com a mesma largura, alinhadas pela esquerda e pela
+     direita, com a borda direita na margem da folha, como o frentista). */
+  .p-ger-box{border:1.2px solid #000;background:#fff;width:34%;margin:0 auto}
   .p-ger-box .p-ger-box-label{background:#d6ddb8;text-align:center;font-size:8pt;
     font-weight:bold;padding:.7mm 1mm;border-bottom:1.2px solid #000;white-space:nowrap}
   .p-ger-box .p-ger-box-value{display:flex;justify-content:space-between;gap:2mm;
     font-size:13pt;font-weight:bold;padding:1.2mm 2mm;white-space:nowrap}
-  .p-ger-grid{display:grid;grid-template-columns:23.5% 33.5%;column-gap:10%;
+  .p-ger-grid{display:grid;grid-template-columns:33% 1fr;column-gap:13%;
     margin-top:6mm;align-items:start}
   .p-notas-abertura{border:1.2px solid #000;text-align:center;font-size:8pt;
-    font-weight:bold;line-height:1.35;padding:1.4mm 1mm;margin-bottom:3mm}
+    font-weight:bold;line-height:1.35;padding:1.4mm 1mm;margin-bottom:3mm;
+    min-height:11mm;display:flex;flex-direction:column;justify-content:center}
   .p-notas-abertura .p-notas-abertura-val{font-size:10pt;margin-top:.6mm}
   .p-notas-fechamento{border:1.2px solid #000;display:flex;align-items:center;
-    justify-content:space-between;gap:2mm;width:72%;padding:1.4mm 2mm;
-    margin:4.5mm 0 3mm;font-size:8pt;font-weight:bold;text-align:center}
+    justify-content:space-between;gap:2mm;width:100%;padding:1.4mm 2mm;
+    margin:0 0 3mm;font-size:8pt;font-weight:bold;text-align:center;
+    min-height:11mm}
   .p-notas-fechamento .p-notas-fechamento-val{font-size:9.5pt;white-space:nowrap}
   .print-page.p-sheet table.p-ger-table{width:100%}
   .print-page.p-sheet table.p-ger-table td{font-size:8pt;height:3.9mm;
@@ -639,7 +646,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v23)
+   Caixa Frentista e Gerência — arquivo HTML único (v24)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1340,7 +1347,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"18/12/2026 v23"
+      versaoSistema:"18/12/2026 v24"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1791,7 +1798,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v23 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v24 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1809,7 +1816,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v23"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v24"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1853,7 +1860,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 18/12/2026 v23"));
+  card.appendChild(el("p","login-version","Versão 18/12/2026 v24"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2476,7 +2483,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"18/12/2026 v23",
+    versao:"18/12/2026 v24",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3219,8 +3226,8 @@ function printCaixaHTML(date,payload){
     '</tbody></table></div><div>';
   html+='<div class="p-notas-fechamento"><span>NOTAS<br>FECHAMENTO</span>'+
     '<span class="p-notas-fechamento-val">'+esc(fmt(c.notasFechamento))+'</span></div>';
-  html+='<table class="p-ger-table"><colgroup><col style="width:72%">'+
-    '<col style="width:28%"></colgroup><tbody>'+
+  html+='<table class="p-ger-table"><colgroup><col style="width:68%">'+
+    '<col style="width:32%"></colgroup><tbody>'+
     '<tr><td class="p-title" colspan="2">LANÇAMENTO DE DESPESAS</td></tr>'+
     '<tr class="p-ger-head"><td>DESCRIÇÃO</td><td>VALOR</td></tr>';
   if(!despesasPrint.length){
@@ -3235,7 +3242,7 @@ function printCaixaHTML(date,payload){
     '<td>'+printMoneyHTML(c.totalDespesas,true)+'</td></tr>'+
     '</tbody></table>';
   html+='<div class="p-pagamento-wrap"><table class="p-ger-table">'+
-    '<colgroup><col style="width:61%"><col style="width:39%"></colgroup><tbody>'+
+    '<colgroup><col style="width:68%"><col style="width:32%"></colgroup><tbody>'+
     '<tr><td class="p-title" colspan="2">PAGAMENTO DE NOTA</td></tr>'+
     '<tr class="p-ger-head"><td>CLIENTE</td><td>VALOR</td></tr>';
   if(!pagamentosPrint.length){
@@ -3313,7 +3320,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 18/12/2026 v23");
+  var p=el("p","small dim","Versão 18/12/2026 v24");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
