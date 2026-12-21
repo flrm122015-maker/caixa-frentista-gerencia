@@ -646,7 +646,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v26)
+   Caixa Frentista e Gerência — arquivo HTML único (v27)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1364,7 +1364,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"21/12/2026 v26"
+      versaoSistema:"21/12/2026 v27"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1817,7 +1817,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v26 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v27 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1835,7 +1835,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v26"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v27"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1879,7 +1879,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v26"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v27"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2008,7 +2008,7 @@ function brandNav(active){
 }
 
 /* Campo de dinheiro: aceita vírgula, formata ao sair do campo. */
-function moneyInput(value, onChange, ariaLabel, extraCls){
+function moneyInput(value, onChange, ariaLabel, extraCls, nav){
   var input=el("input","input"+(extraCls?" "+extraCls:""));
   input.setAttribute("aria-label",ariaLabel);
   input.setAttribute("inputmode","decimal");
@@ -2021,6 +2021,22 @@ function moneyInput(value, onChange, ariaLabel, extraCls){
     var parsed=parseMoney(input.value);
     if(parsed!==undefined){ current=parsed; onChange(parsed); }
   });
+  if(nav){
+    input.setAttribute("data-nav",nav.group+":"+nav.col+":"+nav.row);
+    input.addEventListener("keydown",function(e){
+      if(e.key!=="Enter") return;
+      e.preventDefault();
+      var next=document.querySelector(
+        '[data-nav="'+nav.group+":"+nav.col+":"+(nav.row+1)+'"]');
+      if(next){ next.focus(); next.select(); return; }
+      /* Última linha: Enter cria a linha de baixo e já cai nela. */
+      nav.addRow();
+      render();
+      var created=document.querySelector(
+        '[data-nav="'+nav.group+":"+nav.col+":"+(nav.row+1)+'"]');
+      if(created){ created.focus(); created.select(); }
+    });
+  }
   input.addEventListener("blur",function(){
     var parsed=parseMoney(input.value);
     if(parsed===undefined){
@@ -2515,7 +2531,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"21/12/2026 v26",
+    versao:"21/12/2026 v27",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -2918,12 +2934,19 @@ function empresaDelete(id){
   var diasUsando=Object.keys(db.records).filter(function(key){
     return db.records[key].empresaId===id;
   }).length;
+  if(diasUsando){
+    /* v27: empresa com caixa salvo não exclui. Se excluísse, o caixa
+       dela cairia na empresa padrão e poderia misturar/sobrepor o
+       caixa da outra empresa no mesmo dia. */
+    setMessage("Não exclui: "+empresa.nome+" tem "+diasUsando+
+      " caixa(s) salvo(s). Excluir a empresa misturaria esses caixas "+
+      "com os da outra empresa. Se quiser, edite o nome dela em vez de excluir.");
+    render();
+    return;
+  }
   askConfirm(
     "Excluir empresa "+empresa.nome+"?",
     "Excluir "+empresa.nome+" do cadastro de empresas?"+
-    (diasUsando
-      ? " "+diasUsando+" dia(s) salvo(s) usam essa empresa e passam a mostrar a empresa padrão no relatório."
-      : "")+
     (empresa.padrao?" Outra empresa vira a padrão.":""),
     function(){
       db.empresas=db.empresas.filter(function(e){return e.id!==id;});
@@ -3362,7 +3385,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 21/12/2026 v26");
+  var p=el("p","small dim","Versão 21/12/2026 v27");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -3425,7 +3448,13 @@ function sectionEditor(s,c){
       grid.appendChild(el("span","rownum",String(r+1)));
       row.forEach(function(v,col){
         grid.appendChild(moneyInput(v,function(val){setCell(r,col,val);},
-          s.title+" linha "+(r+1)+" "+(p.funcionarios[col]||"")));
+          s.title+" linha "+(r+1)+" "+(p.funcionarios[col]||""),null,
+          {group:s.key,col:col,row:r,addRow:function(){
+            var all=sectionRows(state.payload,s.key).map(function(row){return row.slice();});
+            all.push(emptyRow(state.payload.funcionarios.length));
+            setSectionRows(state.payload,s.key,all);
+            state.dirty=true;
+          }}));
       });
       var removeBtn=btn("btn-remove","−",function(){removeRow(r);},
         "Excluir linha "+(r+1)+" de "+s.title);
@@ -3449,7 +3478,13 @@ function sectionEditor(s,c){
       line.appendChild(el("span","rownum",String(r+1)));
       var input=moneyInput(row[state.emp]==null?null:row[state.emp],
         function(val){setCell(r,state.emp,val);},
-        s.title+" linha "+(r+1)+" "+(p.funcionarios[state.emp]||""));
+        s.title+" linha "+(r+1)+" "+(p.funcionarios[state.emp]||""),null,
+        {group:s.key,col:state.emp,row:r,addRow:function(){
+          var all=sectionRows(state.payload,s.key).map(function(row){return row.slice();});
+          all.push(emptyRow(state.payload.funcionarios.length));
+          setSectionRows(state.payload,s.key,all);
+          state.dirty=true;
+        }});
       input.style.fontSize="16px";
       line.appendChild(input);
       var removeBtnMobile=btn("btn-remove","Excluir",function(){removeRow(r);},
@@ -3577,7 +3612,13 @@ function gerenciaList(title,kind,totalCents,bindKey){
     moneyWrap.appendChild(moneyInput(it.valor,function(v){
       state.payload[kind][i].valor=v;
       markDirty();
-    },"Valor "+title+" linha "+(i+1)));
+    },"Valor "+title+" linha "+(i+1),null,
+    {group:kind,col:0,row:i,addRow:function(){
+      if(kind==="depositos") state.payload[kind].push({data:"",valor:null});
+      else if(kind==="despesas") state.payload[kind].push({descricao:"",valor:null});
+      else state.payload[kind].push({cliente:"",valor:null});
+      state.dirty=true;
+    }}));
     rowLine.appendChild(moneyWrap);
     var removeGerBtn=btn("btn-remove","−",function(){
       var item=state.payload[kind][i];
@@ -3678,7 +3719,7 @@ function renderCaixa(app){
   var empresaSelect=el("select","input left bold");
   empresaSelect.setAttribute("aria-label","Empresa deste caixa");
   db.empresas.forEach(function(e){
-    var opt=el("option","",e.nome+(e.padrao?" (padrão)":""));
+    var opt=el("option","",e.nome);
     opt.value=e.id;
     if(e.id===empresaAtual.id) opt.selected=true;
     empresaSelect.appendChild(opt);
@@ -4121,8 +4162,8 @@ function renderPainel(app){
        '<circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/>'+
        '<path d="M16 3.1a4 4 0 0 1 0 7.8"/>')},
     {mode:"empresas",title:"Empresas",
-     desc:db.empresas.length+" empresa(s) cadastrada(s). Padrão: "+
-       empresaPadrao().nome+". Nome, CNPJ e endereço saem no relatório.",
+     desc:db.empresas.length+" empresa(s) cadastrada(s). "+
+       "Nome, CNPJ e endereço saem no relatório.",
      icon:panelIcon('<rect x="4" y="2" width="16" height="20" rx="1"/>'+
        '<line x1="9" y1="6" x2="9" y2="6"/><line x1="15" y1="6" x2="15" y2="6"/>'+
        '<line x1="9" y1="10" x2="9" y2="10"/><line x1="15" y1="10" x2="15" y2="10"/>'+
@@ -4215,7 +4256,6 @@ function renderEmpresas(app){
     var box=el("div","empresa-admin");
     var headRow=el("div","row-center");
     headRow.appendChild(el("strong","",e.nome));
-    if(e.padrao) headRow.appendChild(el("span","badge padrao","Empresa padrão"));
     if(empresaDoCaixa(state.payload).id===e.id){
       headRow.appendChild(el("span","badge on",
         "Empresa do caixa de "+fmtDateBR(state.currentDate)));
@@ -4247,19 +4287,10 @@ function renderEmpresas(app){
     actions.appendChild(btn("btn-primary btn-small","Salvar empresa",function(){
       empresaSave(e.id,nInput.value,cInput.value,eInput.value);
     },"Salvar "+e.nome));
-    if(!e.padrao){
-      actions.appendChild(btn("btn btn-small","Tornar padrão",function(){
-        empresaTornarPadrao(e.id);
-      },"Tornar "+e.nome+" a empresa padrão"));
-    }
-    actions.appendChild(btn("btn btn-small","Usar no caixa aberto",function(){
-      state.payload.empresaId=e.id;
-      state.dirty=true;
-      state.mode="caixa";
-      state.message="Empresa deste caixa: "+e.nome+
-        ". Toque em Salvar para guardar junto com o dia "+fmtDateBR(state.currentDate)+".";
-      render();
-    },"Usar "+e.nome+" no caixa aberto"));
+    actions.appendChild(btn("btn btn-small","Abrir caixa desta empresa",function(){
+      guardDirty(function(){ loadDay(state.currentDate,e.id); },
+        function(){ render(); });
+    },"Abrir caixa de "+e.nome));
     actions.appendChild(btn("btn btn-small btn-danger-text","Excluir",function(){
       empresaDelete(e.id);
     },"Excluir "+e.nome));
