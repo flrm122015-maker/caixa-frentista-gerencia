@@ -1,4 +1,4 @@
-const CACHE = "caixa-fenix-v24";
+const CACHE = "caixa-fenix-v25";
 const ARQUIVOS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
