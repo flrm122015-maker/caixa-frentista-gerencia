@@ -646,7 +646,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v25)
+   Caixa Frentista e Gerência — arquivo HTML único (v26)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1069,7 +1069,7 @@ var localEditedBeforeSync = false;
 var cloudSuppressSaveHook = false;
 function seedDB(){
   var records={};
-  records["2026-12-10"]=seedPayload();
+  records[recordKey("2026-12-10",defaultEmpresas()[0].id)]=seedPayload();
   return {
     empresas: defaultEmpresas(),
     funcionarios: DEFAULT_NAMES.map(function(name,i){
@@ -1120,6 +1120,16 @@ function getEmpresa(id){
 function empresaDoCaixa(payload){
   return getEmpresa(payload?payload.empresaId:null);
 }
+/* v26: um caixa por DATA + EMPRESA. A chave do registro é
+   "AAAA-MM-DD|empresaId": o mesmo dia pode ter um caixa de cada
+   empresa, sem misturar lançamentos. Registros antigos (chave só com
+   a data) são migrados na leitura usando a empresa salva no caixa. */
+function recordKey(date,empresaId){ return date+"|"+empresaId; }
+function keyDate(key){ return String(key).split("|")[0]; }
+function keyEmpresaId(key){ return String(key).split("|")[1]||null; }
+function currentKey(){
+  return recordKey(state.currentDate,empresaDoCaixa(state.payload).id);
+}
 function formatCNPJ(text){
   var digits=String(text||"").replace(/\D/g,"");
   if(digits.length!==14) return String(text||"").trim();
@@ -1141,8 +1151,15 @@ function dbFromParsed(parsed){
     migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true
   };
   if(parsed.records && typeof parsed.records==="object"){
-    Object.keys(parsed.records).sort().forEach(function(date){
-      if(/^\d{4}-\d{2}-\d{2}$/.test(date)) out.records[date]=normalize(parsed.records[date]);
+    var padraoId=out.empresas[0].id;
+    out.empresas.forEach(function(e){ if(e.padrao) padraoId=e.id; });
+    Object.keys(parsed.records).sort().forEach(function(key){
+      var date=keyDate(key);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      var payload=normalize(parsed.records[key]);
+      if(!payload.empresaId) payload.empresaId=padraoId;
+      var novaChave=recordKey(date,payload.empresaId);
+      if(!out.records[novaChave]) out.records[novaChave]=payload;
     });
   }
   return out;
@@ -1347,7 +1364,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"21/12/2026 v25"
+      versaoSistema:"21/12/2026 v26"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1383,12 +1400,14 @@ function cloudApplyRemote(dados,aviso){
   var podeRecarregarTela=!state.dirty&&!state.confirm&&!state.moveDate&&
     !digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
   if(!state.dirty){
-    if(db.records[state.currentDate]){
+    if(db.records[currentKey()]){
       state.payload=ensureOneFieldPerEmptySection(
-        normalize(clone(db.records[state.currentDate])));
+        normalize(clone(db.records[currentKey()])));
       state.savedExists=true;
     }else{
+      var empAtual=empresaDoCaixa(state.payload).id;
       state.payload=blankPayload([]);
+      state.payload.empresaId=empAtual;
       state.savedExists=false;
     }
     if(state.emp>=state.payload.funcionarios.length) state.emp=0;
@@ -1798,7 +1817,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v25 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v26 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1816,7 +1835,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v25"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v26"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1860,7 +1879,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v25"));
+  card.appendChild(el("p","login-version","Versão 21/12/2026 v26"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2149,8 +2168,9 @@ function isValidISODate(iso){
   return d.getUTCFullYear()===Number(p[0])&&
     d.getUTCMonth()===Number(p[1])-1&&d.getUTCDate()===Number(p[2]);
 }
-function askMoveDate(fromDate){
-  var saved=!!db.records[fromDate];
+function askMoveDate(fromKey){
+  var fromDate=keyDate(fromKey);
+  var saved=!!db.records[fromKey];
   if(saved&&fromDate===state.currentDate&&state.dirty){
     /* O dia aberto tem mexida ainda não salva: salvar primeiro, para a
        troca levar o caixa exatamente como ele está na tela. */
@@ -2160,7 +2180,7 @@ function askMoveDate(fromDate){
     render();
     return;
   }
-  state.moveDate={from:fromDate,saved:saved,to:"",error:""};
+  state.moveDate={from:fromKey,fromDate:fromDate,saved:saved,to:"",error:""};
   renderMoveDate();
 }
 function closeMoveDate(){
@@ -2173,7 +2193,7 @@ function renderMoveDate(force){
   if(old&&!force) return; /* já aberto: não recria nem rouba o foco */
   if(old) old.remove();
   if(!state.moveDate) return;
-  var from=state.moveDate.from;
+  var from=state.moveDate.fromDate||keyDate(state.moveDate.from);
   var backdrop=el("div","modal-backdrop");
   backdrop.id="move-date-modal";
   backdrop.setAttribute("role","dialog");
@@ -2219,7 +2239,10 @@ function renderMoveDate(force){
 }
 function confirmMoveDate(){
   if(!state.moveDate) return;
-  var from=state.moveDate.from, to=state.moveDate.to, saved=state.moveDate.saved;
+  var fromKey=state.moveDate.from, from=keyDate(fromKey),
+    to=state.moveDate.to, saved=state.moveDate.saved;
+  var empresaId=keyEmpresaId(fromKey)||empresaDoCaixa(state.payload).id;
+  var toKey=recordKey(to,empresaId);
   function block(text){
     state.moveDate.error=text;
     renderMoveDate(true);
@@ -2233,9 +2256,9 @@ function confirmMoveDate(){
       "Escolha a data certa, diferente dessa, ou toque em Cancelar.");
     return;
   }
-  if(db.records[to]){
-    /* Destino ocupado: não sobrescreve, não mistura, não apaga nada. */
-    block("Já existe um caixa salvo em "+fmtDateBR(to)+". "+
+  if(db.records[toKey]){
+    /* Destino ocupado (mesma empresa): não sobrescreve nem mistura. */
+    block("Já existe um caixa salvo em "+fmtDateBR(to)+" para esta empresa. "+
       "Não vou sobrescrever nem misturar os dois dias, então a troca foi cancelada "+
       "e nada mudou. Confira o caixa de "+fmtDateBR(to)+" no Banco de dados dos "+
       "caixas e, se for o caso, exclua ou altere a data dele antes; depois tente "+
@@ -2243,30 +2266,30 @@ function confirmMoveDate(){
     return;
   }
   if(saved){
-    if(!db.records[from]){
+    if(!db.records[fromKey]){
       closeMoveDate();
       state.message="O caixa de "+fmtDateBR(from)+" não está mais no banco, "+
         "então não houve troca. Confira a lista no Banco de dados dos caixas.";
       render();
       return;
     }
-    var record=db.records[from];
-    db.records[to]=record;
-    delete db.records[from];
+    var record=db.records[fromKey];
+    db.records[toKey]=record;
+    delete db.records[fromKey];
     if(!saveDB()){
       /* Não conseguiu gravar: desfaz e deixa tudo como estava. */
-      delete db.records[to];
-      db.records[from]=record;
+      delete db.records[toKey];
+      db.records[fromKey]=record;
       block("Não consegui salvar a troca neste navegador, então nada mudou: "+
         "o caixa continua em "+fmtDateBR(from)+". Exporte um backup e tente de novo.");
       return;
     }
     var migIdx=migratedEmptyDaysV7.indexOf(from);
     if(migIdx>=0) migratedEmptyDaysV7.splice(migIdx,1);
-    if(state.currentDate===from){
+    if(state.currentDate===from&&currentKey()===toKey||state.currentDate===from){
       state.currentDate=to;
       state.searchDate=to;
-      state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[to])));
+      state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[toKey])));
       state.savedExists=true;
       state.dirty=false;
       if(state.emp>=state.payload.funcionarios.length) state.emp=0;
@@ -2294,15 +2317,17 @@ function confirmMoveDate(){
 }
 
 /* ---------- ações do dia ---------- */
-function loadDay(date){
+function loadDay(date,empresaId){
   state.currentDate=date;
   state.searchDate=date;
   state.mode="caixa";
   state.emp=0;
-  if(db.records[date]){
-    state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[date])));
+  var empId=empresaId||empresaDoCaixa(state.payload).id;
+  var key=recordKey(date,empId);
+  if(db.records[key]){
+    state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[key])));
     state.savedExists=true;
-    if(migratedEmptyDaysV7.indexOf(date)>=0){
+    if(migratedEmptyDaysV7.indexOf(key)>=0){
       state.message="Caixa de "+fmtDateBR(date)+" aberto SEM nenhum funcionário: "+
         "os nomes que a versão anterior colocou sozinha foram removidos automaticamente, "+
         "porque esse dia não tinha nenhum valor lançado. Agora é só incluir quem trabalhou, "+
@@ -2318,8 +2343,10 @@ function loadDay(date){
     }
   }else{
     state.payload=blankPayload([]);
+    state.payload.empresaId=empId;
     state.savedExists=false;
-    state.message="Caixa novo de "+fmtDateBR(date)+" aberto em branco e SEM nenhum funcionário. "+
+    state.message="Caixa novo de "+fmtDateBR(date)+" ("+getEmpresa(empId).nome+
+      ") aberto em branco e SEM nenhum funcionário. "+
       "Em FUNCIONÁRIOS DESTE DIA, escolha quem trabalhou naquele dia no cadastro e toque em "+
       "Adicionar ao dia (pode repetir o mesmo nome como outra coluna), ou cadastre uma pessoa nova. "+
       "Cada seção começa com somente 1 campo (frentistas e gerência); se precisar de mais espaço, "+
@@ -2331,20 +2358,22 @@ function loadDay(date){
 }
 /* Trocar a data abre o dia na hora: salvo carrega, novo abre em branco.
    Cada data salva separada; trocar nunca sobrescreve outro dia. */
-function openDate(date){
+function openDate(date,empresaId){
   if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)){
     setMessage("Escolha a data completa do caixa no campo DATA DO CAIXA, no topo.");
     state.searchDate=state.currentDate;
     render();
     return;
   }
-  if(date===state.currentDate){
+  var empId=empresaId||empresaDoCaixa(state.payload).id;
+  if(date===state.currentDate&&empId===empresaDoCaixa(state.payload).id){
     state.searchDate=date;
-    setMessage("O caixa de "+fmtDateBR(date)+" já está aberto. Para outro dia, troque a data no topo.");
+    setMessage("O caixa de "+fmtDateBR(date)+" ("+getEmpresa(empId).nome+
+      ") já está aberto. Para outro caixa, troque a data ou a empresa no topo.");
     return;
   }
   guardDirty(
-    function(){ loadDay(date); },
+    function(){ loadDay(date,empId); },
     function(){ state.searchDate=state.currentDate; render(); }
   );
 }
@@ -2358,7 +2387,7 @@ function saveDay(){
   /* Grava a empresa escolhida junto com o dia (dia antigo sem empresa
      salva a empresa padrão que está aparecendo na tela). */
   state.payload.empresaId=empresaDoCaixa(state.payload).id;
-  db.records[state.currentDate]=normalize(clone(state.payload));
+  db.records[currentKey()]=normalize(clone(state.payload));
   if(saveDB()){
     state.dirty=false;
     state.savedExists=true;
@@ -2403,7 +2432,7 @@ function clearDay(){
       state.payload=blankPayload(nomes);
       state.payload.empresaId=empresaId;
       if(state.emp>=state.payload.funcionarios.length) state.emp=0;
-      db.records[state.currentDate]=normalize(clone(state.payload));
+      db.records[currentKey()]=normalize(clone(state.payload));
       if(saveDB()){
         state.dirty=false;
         state.savedExists=true;
@@ -2420,16 +2449,19 @@ function clearDay(){
     }
   );
 }
-function deleteDay(date){
+function deleteDay(key){
+  var date=keyDate(key);
   askConfirm(
     "Excluir caixa salvo?",
     "Excluir de vez o caixa de "+fmtDateBR(date)+" do banco? Não tem como desfazer.",
     function(){
-      delete db.records[date];
+      delete db.records[key];
       saveDB();
-      if(date===state.currentDate){
+      if(key===currentKey()){
+        var empId=empresaDoCaixa(state.payload).id;
         state.savedExists=false;
         state.payload=blankPayload([]);
+        state.payload.empresaId=empId;
         state.dirty=false;
         state.emp=0;
       }
@@ -2471,7 +2503,7 @@ function exportBackup(){
   var incluiuAberto=false;
   if(state.dirty&&isValidISODate(state.currentDate)){
     state.payload.empresaId=empresaDoCaixa(state.payload).id;
-    db.records[state.currentDate]=normalize(clone(state.payload));
+    db.records[currentKey()]=normalize(clone(state.payload));
     incluiuAberto=true;
     if(saveDB()){
       state.dirty=false;
@@ -2483,7 +2515,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"21/12/2026 v25",
+    versao:"21/12/2026 v26",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -2491,8 +2523,8 @@ function exportBackup(){
     funcionarios:db.funcionarios.map(function(f){
       return {id:f.id,name:f.name,active:f.active};
     }),
-    records:dates.map(function(date){
-      return {date:date,payload:serializePayload(db.records[date])};
+    records:dates.map(function(key){
+      return {date:keyDate(key),payload:serializePayload(db.records[key])};
     })
   };
   var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
@@ -2505,7 +2537,7 @@ function exportBackup(){
   a.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); },1000);
   setMessage("Backup exportado: "+dates.length+" caixa(s)"+
-    (dates.length?" ("+dates.map(fmtDateBR).join(", ")+")":"")+
+    (dates.length?" ("+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+")":"")+
     ", com empresas e funcionários"+
     (incluiuAberto?". O caixa aberto de "+fmtDateBR(state.currentDate)+
       " foi salvo e entrou no backup":"")+
@@ -2520,8 +2552,16 @@ function exportBackup(){
 function parseBackupRecords(parsed){
   var byDate={};
   function add(date,payload){
+    date=keyDate(date);
     if(isValidISODate(date)&&payload&&typeof payload==="object"){
-      byDate[date]=normalize(clone(payload));
+      var p=normalize(clone(payload));
+      if(!p.empresaId){
+        var empresas=normalizeEmpresas(parsed&&parsed.empresas);
+        var padrao=empresas[0];
+        empresas.forEach(function(e){ if(e.padrao) padrao=e; });
+        p.empresaId=padrao.id;
+      }
+      byDate[recordKey(date,p.empresaId)]=p;
     }
   }
   if(parsed&&Array.isArray(parsed.records)){
@@ -2578,7 +2618,7 @@ function importBackupFile(file){
       "Importar este backup?",
       "Arquivo: "+(file&&file.name?file.name:"backup escolhido")+exportadoEm+
       "\n\nEste arquivo tem "+dates.length+" caixa(s), nestas datas:\n"+
-      dates.map(fmtDateBR).join(", ")+
+      dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+
       (temEmpresas?"\nEmpresas no arquivo: "+parsed.empresas.length:"")+
       (temFuncionarios?"\nFuncionários no arquivo: "+
         parsed.funcionarios.filter(function(f){
@@ -2633,8 +2673,8 @@ function importBackupFile(file){
         state.faltasPeriod={from:null,to:null};
         state.printDay=null;
         var latest=dates[dates.length-1];
-        state.currentDate=latest;
-        state.searchDate=latest;
+        state.currentDate=keyDate(latest);
+        state.searchDate=keyDate(latest);
         state.payload=ensureOneFieldPerEmptySection(
           normalize(clone(db.records[latest])));
         state.savedExists=true;
@@ -2642,7 +2682,7 @@ function importBackupFile(file){
         state.emp=0;
         state.mode="banco";
         state.message="Backup importado com sucesso: "+dates.length+
-          " caixa(s) — "+dates.map(fmtDateBR).join(", ")+
+          " caixa(s) — "+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+
           ". O banco deste computador foi substituído pelo do arquivo, "+
           "sem misturar com o que estava aqui"+
           (cloud.user?", e está sendo enviado para a nuvem":"")+
@@ -2875,8 +2915,8 @@ function empresaDelete(id){
     setMessage("Precisa ficar pelo menos uma empresa cadastrada.");
     return;
   }
-  var diasUsando=Object.keys(db.records).filter(function(date){
-    return db.records[date].empresaId===id;
+  var diasUsando=Object.keys(db.records).filter(function(key){
+    return db.records[key].empresaId===id;
   }).length;
   askConfirm(
     "Excluir empresa "+empresa.nome+"?",
@@ -2897,14 +2937,16 @@ function empresaDelete(id){
 
 /* ---------- faltas por funcionário ---------- */
 function faltasReport(from,to){
-  var dates=Object.keys(db.records).sort().filter(function(date){
+  var dates=Object.keys(db.records).sort().filter(function(key){
+    var date=keyDate(key);
     if(from&&date<from) return false;
     if(to&&date>to) return false;
     return true;
   });
   var byKey={}, order=[], empresasDosDias={};
-  dates.forEach(function(date){
-    var p=normalize(clone(db.records[date]));
+  dates.forEach(function(key){
+    var date=keyDate(key);
+    var p=normalize(clone(db.records[key]));
     empresasDosDias[empresaDoCaixa(p).id]=1;
     var c=calc(p);
     p.funcionarios.forEach(function(name,i){
@@ -3320,7 +3362,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 21/12/2026 v25");
+  var p=el("p","small dim","Versão 21/12/2026 v26");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -3595,7 +3637,7 @@ function renderCaixa(app){
     openDate(dateInput.value);
   });
   dateControls.appendChild(dateInput);
-  dateControls.appendChild(btn("btn-primary","Abrir esta data",function(){
+  dateControls.appendChild(btn("btn-primary","Abrir caixa",function(){
     state.searchDate=dateInput.value;
     openDate(dateInput.value);
   },"Abrir o caixa da data escolhida"));
@@ -3611,15 +3653,15 @@ function renderCaixa(app){
     function(){ openDate(addDaysISO(state.currentDate,1)); },
     "Abrir o caixa do dia seguinte"));
   var latestSaved=savedDates()[0];
-  if(latestSaved&&latestSaved!==state.currentDate){
-    dateNav.appendChild(btn("btn","Último dia salvo: "+fmtDateBR(latestSaved),
-      function(){ openDate(latestSaved); },
-      "Abrir o último dia salvo, "+fmtDateBR(latestSaved)));
+  if(latestSaved&&latestSaved!==currentKey()){
+    dateNav.appendChild(btn("btn","Último caixa salvo: "+fmtDateBR(keyDate(latestSaved)),
+      function(){ openDate(keyDate(latestSaved),keyEmpresaId(latestSaved)); },
+      "Abrir o último caixa salvo, "+fmtDateBR(keyDate(latestSaved))));
   }
   dateBar.appendChild(dateNav);
   var moveRow=el("div","date-nav");
   moveRow.appendChild(btn("btn","Alterar data deste caixa",function(){
-    askMoveDate(state.currentDate);
+    askMoveDate(currentKey());
   },"Alterar a data deste caixa sem refazer os lançamentos"));
   dateBar.appendChild(moveRow);
   headWrap.appendChild(dateBar);
@@ -3642,12 +3684,13 @@ function renderCaixa(app){
     empresaSelect.appendChild(opt);
   });
   empresaSelect.addEventListener("change",function(){
-    state.payload.empresaId=empresaSelect.value;
-    state.dirty=true;
-    state.message="Empresa deste caixa: "+getEmpresa(empresaSelect.value).nome+
-      ". Toque em Salvar para guardar junto com o dia "+fmtDateBR(state.currentDate)+
-      "; o relatório sai com nome, CNPJ e endereço dessa empresa.";
-    render();
+    /* Trocar a empresa abre o caixa DAQUELA empresa nesta data:
+       salvo carrega, novo abre limpo. Nunca mistura com a outra. */
+    var novaEmpresa=empresaSelect.value;
+    guardDirty(
+      function(){ loadDay(state.currentDate,novaEmpresa); },
+      function(){ render(); }
+    );
   });
   empresaLabel.appendChild(empresaSelect);
   empresaRow.appendChild(empresaLabel);
@@ -3961,15 +4004,17 @@ function renderCaixa(app){
     datesSection.appendChild(el("p","small dim","Nenhuma data salva ainda."));
   }else{
     var ul=el("ul","dates-list");
-    dates.forEach(function(date){
+    dates.forEach(function(key){
+      var date=keyDate(key);
+      var empNome=getEmpresa(db.records[key].empresaId).nome;
       var li=el("li");
-      var open=btn("btn grow",fmtDateBR(date)+(date===state.currentDate?" (aberto)":""),
-        function(){ guardDirty(function(){ loadDay(date); }); },
+      var open=btn("btn grow",fmtDateBR(date)+" — "+empNome+(key===currentKey()?" (aberto)":""),
+        function(){ guardDirty(function(){ loadDay(date,keyEmpresaId(key)); }); },
         "Abrir caixa de "+fmtDateBR(date));
       open.style.textAlign="left";
       li.appendChild(open);
       li.appendChild(btn("btn btn-danger-text","Excluir",function(){
-        deleteDay(date);
+        deleteDay(key);
       },"Excluir caixa de "+fmtDateBR(date)));
       ul.appendChild(li);
     });
@@ -4290,11 +4335,12 @@ function renderBanco(app){
   }
   main.appendChild(searchSection);
 
-  var filtered=allDates.filter(function(date){
+  var filtered=allDates.filter(function(key){
+    var date=keyDate(key);
     if(state.bancoFrom&&date<state.bancoFrom) return false;
     if(state.bancoTo&&date>state.bancoTo) return false;
     if(state.bancoEmpresa&&
-       empresaDoCaixa(db.records[date]).id!==state.bancoEmpresa) return false;
+       empresaDoCaixa(db.records[key]).id!==state.bancoEmpresa) return false;
     return true;
   });
 
@@ -4307,14 +4353,15 @@ function renderBanco(app){
     listSection.appendChild(el("p","small dim","Nenhum caixa nesse período/empresa."));
   }else{
     var list=el("div","banco-list");
-    filtered.forEach(function(date){
-      var payload=db.records[date];
+    filtered.forEach(function(key){
+      var date=keyDate(key);
+      var payload=db.records[key];
       var c=calc(payload);
       var empresa=empresaDoCaixa(payload);
       var item=el("article","banco-item");
       var head=el("div","row-center");
       head.appendChild(el("span","banco-date",fmtDateBR(date)));
-      if(date===state.currentDate){
+      if(key===currentKey()){
         head.appendChild(el("span","badge on","Aberto agora"));
       }
       item.appendChild(head);
@@ -4337,20 +4384,20 @@ function renderBanco(app){
       item.appendChild(stats);
       var actions=el("div","banco-actions");
       actions.appendChild(btn("btn-primary","Abrir",function(){
-        guardDirty(function(){ loadDay(date); });
+        guardDirty(function(){ loadDay(date,keyEmpresaId(key)); });
       },"Abrir caixa de "+fmtDateBR(date)+" no Caixa do dia"));
       actions.appendChild(btn("btn","Imprimir relatório",function(){
         /* Imprime o dia salvo direto do banco, sem trocar o caixa aberto. */
-        state.printDay={date:date,payload:clone(db.records[date])};
+        state.printDay={date:date,payload:clone(db.records[key])};
         state.printReturn="banco";
         state.mode="print";
         render();
       },"Imprimir relatório do caixa de "+fmtDateBR(date)));
       actions.appendChild(btn("btn","Alterar data",function(){
-        askMoveDate(date);
+        askMoveDate(key);
       },"Alterar a data do caixa de "+fmtDateBR(date)+" sem refazer os lançamentos"));
       actions.appendChild(btn("btn btn-danger-text","Excluir dia",function(){
-        deleteDay(date);
+        deleteDay(key);
       },"Excluir caixa de "+fmtDateBR(date)));
       item.appendChild(actions);
       list.appendChild(item);
@@ -4414,17 +4461,18 @@ function renderBackup(app){
     datesSection.appendChild(el("p","small dim","Nenhuma data salva ainda."));
   }else{
     var ul=el("ul","dates-list");
-    dates.forEach(function(date){
+    dates.forEach(function(key){
+      var date=keyDate(key);
       var li=el("li");
-      var empresa=getEmpresa(db.records[date].empresaId);
+      var empresa=getEmpresa(db.records[key].empresaId);
       var open=btn("btn grow",
-        fmtDateBR(date)+" — "+empresa.nome+(date===state.currentDate?" (aberto)":""),
-        function(){ guardDirty(function(){ loadDay(date); }); },
+        fmtDateBR(date)+" — "+empresa.nome+(key===currentKey()?" (aberto)":""),
+        function(){ guardDirty(function(){ loadDay(date,keyEmpresaId(key)); }); },
         "Abrir caixa de "+fmtDateBR(date));
       open.style.textAlign="left";
       li.appendChild(open);
       li.appendChild(btn("btn btn-danger-text","Excluir",function(){
-        deleteDay(date);
+        deleteDay(key);
       },"Excluir caixa de "+fmtDateBR(date)));
       ul.appendChild(li);
     });
@@ -4731,11 +4779,13 @@ function init(){
   state.currentDate=today;
   state.searchDate=today;
   state.mode="painel";
-  if(db.records[today]){
-    state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[today])));
+  var hojeKey=recordKey(today,empresaPadrao().id);
+  if(db.records[hojeKey]){
+    state.payload=ensureOneFieldPerEmptySection(normalize(clone(db.records[hojeKey])));
     state.savedExists=true;
   }else{
     state.payload=blankPayload([]);
+    state.payload.empresaId=empresaPadrao().id;
     state.savedExists=false;
   }
   state.message="";
