@@ -502,121 +502,120 @@
      CAIXA-FRENTISTA inteiro caber numa folha A4 só no dia normal; cada seção
      é uma tabela própria que não parte entre páginas (título, valores e
      total sempre juntos) e a gerência nunca deixa página em branco no meio. */
-  .print-page.p-sheet{padding:6mm 7mm}
-  .p-sheet-head{position:relative;text-align:center;
-    font-family:Georgia,"Times New Roman",Times,serif;color:#000}
-  .p-sheet-head .p-sheet-empresa{font-size:15pt;font-weight:bold;
-    letter-spacing:.04em;line-height:1.15;text-transform:uppercase}
-  .p-sheet-head .p-sheet-cnpj{font-size:9.5pt;line-height:1.25}
-  .p-sheet-head .p-sheet-end{font-size:9.5pt;line-height:1.25;text-transform:uppercase}
-  .p-sheet-fenix{position:absolute;right:0;top:2mm;width:15mm;height:15mm;
-    object-fit:cover;border:none;border-radius:0}
-  /* Título do caixa (CAIXA-FRENTISTA / CAIXA-GERÊNCIA) centralizado na
-     largura da folha, na mesma linha da caixinha DATA, que continua à
-     esquerda onde sempre esteve. O título é absoluto para o centro dele
-     ser o centro da página, sem empurrar a DATA nem mudar a altura da
-     linha (a paginação em 2 páginas continua igual). */
-  .p-date-line{display:flex;align-items:flex-end;gap:3mm;margin:4mm 0 2.2mm;
-    position:relative}
-  .p-date-box{display:flex;border:1.2px solid #000;background:#fff}
-  .p-date-box .p-date-label{font-weight:bold;font-size:10pt;text-align:center;
-    padding:1.2mm 0;width:24mm;border-right:1.2px solid #000}
-  .p-date-box .p-date-value{font-size:10.5pt;text-align:center;
-    padding:1.2mm 0;width:26mm}
-  .p-date-line .p-sheet-title{font-size:15pt;font-weight:bold;letter-spacing:.01em;
-    line-height:1;padding-bottom:.6mm;position:absolute;left:0;right:0;bottom:0;
-    text-align:center;pointer-events:none}
-  .print-page.p-sheet table.p-frentista{width:100%}
-  /* Cada seção do frentista é uma tabela própria: na impressão ela nunca
-     parte no meio — se não couber no resto da folha, vai inteira (título,
-     valores, TOTAL e faixa do acumulado) para a página seguinte. */
-  .print-page.p-sheet table.p-section{margin:0 auto;
+  /* v28: relatorio identico ao PDF da planilha do Fabrício
+     (cx_teste_-_ok_0_0d7x.pdf, gerado do Excel CAIXA EM BRANCO).
+     Geometria medida no PDF: folha A4, tabela comecando a 18,2mm da
+     esquerda, 162,6mm de largura em 7 colunas iguais de 23,23mm,
+     linhas de 3,2mm, fontes Arial na escala de 62% da planilha
+     (titulo de secao 12pt -> 7,44pt, valores 12pt -> 7,44pt,
+     TOTAL 11pt -> 6,82pt, acumulado 10pt -> 6,2pt, DATA 14pt ->
+     8,68pt, titulo do caixa 22pt -> 13,64pt), faixa cinza #a6a6a6,
+     verde da gerencia #9bbb59, FALTAS vermelho, SOBRAS azul-marinho
+     #17365d, sinal (+) azul #0070c0 e (-) vermelho. */
+  .print-page.p-sheet{width:210mm;min-width:720px;min-height:297mm;
+    padding:11.8mm 29.2mm 0 18.2mm;box-sizing:border-box}
+  .p-sheet-head{position:relative;width:186.6mm;text-align:center;
+    font-family:"Times New Roman",Times,serif;color:#000}
+  .p-sheet-head .p-sheet-empresa{font-size:17.5pt;font-weight:bold;
+    line-height:1.12;text-transform:uppercase}
+  .p-sheet-head .p-sheet-cnpj{font-size:10.5pt;line-height:1.18}
+  .p-sheet-head .p-sheet-end{font-size:10.5pt;line-height:1.18;
+    text-transform:uppercase}
+  .p-sheet-fenix{position:absolute;right:6.8mm;top:-1.7mm;width:18mm;
+    height:17mm;object-fit:contain;border:none;border-radius:0;
+    mix-blend-mode:multiply}
+  /* DATA a esquerda e titulo do caixa ao lado dela, como no PDF. */
+  .p-date-line{display:flex;align-items:flex-end;margin:13.4mm 0 3.6mm}
+  .p-date-box{display:flex;border:.6pt solid #000;background:#fff;
+    height:6.35mm;width:46.46mm;flex:0 0 46.46mm;box-sizing:border-box}
+  .p-date-box .p-date-label{font-weight:bold;font-size:8.68pt;
+    text-align:center;width:23.23mm;flex:0 0 23.23mm;
+    border-right:.6pt solid #000;
+    display:flex;align-items:center;justify-content:center}
+  .p-date-box .p-date-value{font-weight:bold;font-size:8.68pt;
+    text-align:center;width:23.23mm;flex:0 0 23.23mm;
+    display:flex;align-items:center;justify-content:center}
+  .p-date-line .p-sheet-title{font-size:13.64pt;font-weight:bold;
+    line-height:1;padding:0 0 .4mm 1mm;white-space:nowrap;
+    position:relative;top:1.5mm}
+  .print-page.p-sheet table.p-frentista{width:162.6mm}
+  .print-page.p-sheet table.p-section{margin:0;
     break-inside:avoid;page-break-inside:avoid}
-  .print-page.p-sheet td{border:.7px solid #8a8a8a;padding:.2mm 1.1mm;
-    font-size:8pt;line-height:1.14;height:3.3mm}
-  .print-page.p-sheet.p-many td{font-size:7.2pt;padding:.18mm .8mm}
-  .print-page.p-sheet.p-xmany td{font-size:6.4pt;padding:.15mm .5mm}
-  /* Dia com muito lançamento: aperta mais um pouco para continuar cabendo
-     numa folha só, sem mudar o layout nem as cores. */
-  .print-page.p-sheet.p-dense td{font-size:7.5pt;padding:.15mm .9mm;height:3.1mm}
-  .print-page.p-sheet.p-dense .p-date-line{margin:3mm 0 1.8mm}
-  .print-page.p-sheet.p-xdense td{font-size:7.1pt;padding:.12mm .8mm;height:2.95mm}
-  .print-page.p-sheet.p-xdense .p-date-line{margin:2.6mm 0 1.6mm}
+  .print-page.p-sheet td{border:.5pt solid #000;padding:0 1.1mm;
+    font-size:7.44pt;line-height:1.1;height:3.2mm;box-sizing:border-box}
+  .print-page.p-sheet.p-many td{font-size:6.8pt;padding:0 .8mm}
+  .print-page.p-sheet.p-xmany td{font-size:6pt;padding:0 .5mm}
   .p-money{display:flex;justify-content:space-between;gap:2mm;white-space:nowrap}
   .p-money .p-rs{text-align:left}
   .p-money .p-num{text-align:right}
-  .print-page.p-sheet .p-title{background:#bdbdbd;color:#000;font-size:8.6pt;
-    font-weight:bold;text-align:center;letter-spacing:.02em;padding:.45mm 1mm}
-  .print-page.p-sheet.p-many .p-title{font-size:8pt}
-  .print-page.p-sheet.p-xmany .p-title{font-size:7.2pt}
-  .print-page.p-sheet.p-dense .p-title{font-size:8.2pt;padding:.38mm 1mm}
-  .print-page.p-sheet.p-xdense .p-title{font-size:7.8pt;padding:.32mm 1mm}
-  .print-page.p-sheet .p-title-faltas{color:#c00000}
-  .print-page.p-sheet .p-names td{background:#fff;color:#000;font-weight:bold;
-    text-align:center;font-size:8.2pt}
-  .print-page.p-sheet tr.p-subtotal td{border:none;font-weight:normal;background:#fff}
-  .print-page.p-sheet tr.p-total td{border:none;background:#fff;padding-top:.32mm;padding-bottom:.32mm}
-  .print-page.p-sheet tr.p-total td.p-sign{color:#2e5496;font-size:7.5pt;
+  .print-page.p-sheet .p-title{background:#a6a6a6;color:#000;
+    font-size:7.44pt;font-weight:bold;text-align:center;padding:0 1mm;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .print-page.p-sheet.p-many .p-title{font-size:6.8pt}
+  .print-page.p-sheet.p-xmany .p-title{font-size:6pt}
+  .print-page.p-sheet .p-title-faltas{color:#ff0000}
+  .print-page.p-sheet .p-title-sobras{color:#17365d}
+  .print-page.p-sheet .p-names td{background:#fff;color:#000;
+    font-weight:bold;text-align:center;font-size:7.44pt}
+  .print-page.p-sheet tr.p-subtotal td{border:none;font-weight:bold;
+    background:#fff;font-size:6.82pt}
+  .print-page.p-sheet tr.p-subtotal td.p-subtotal-12{font-size:7.44pt}
+  .print-page.p-sheet tr.p-total td{border:none;background:#fff;
+    font-size:6.82pt}
+  .print-page.p-sheet tr.p-total td.p-sign{font-size:6.82pt;font-weight:bold;
     text-align:right;vertical-align:middle}
-  .print-page.p-sheet tr.p-total td.p-total-label{border:1.4px solid #e03131;
-    border-right:none;text-align:center;font-style:italic;font-weight:bold}
-  .print-page.p-sheet tr.p-total td.p-total-value{border:1.4px solid #e03131;
-    font-weight:bold}
+  .print-page.p-sheet tr.p-total td.p-sign-mais{color:#0070c0}
+  .print-page.p-sheet tr.p-total td.p-sign-menos{color:#ff0000}
+  .print-page.p-sheet tr.p-total td.p-total-label{
+    border:1.1pt solid #ff0000;border-right:none;text-align:center;
+    font-style:italic;font-weight:bold}
+  .print-page.p-sheet tr.p-total td.p-total-value{
+    border:1.1pt solid #ff0000;border-left:none;font-weight:bold;
+    font-style:italic}
   .print-page.p-sheet tr.p-cascade td{border:none;background:#fff;
-    padding-top:.28mm;padding-bottom:.28mm}
-  .print-page.p-sheet tr.p-cascade td.p-cascade-val{background:#000;color:#fff;
-    font-weight:bold}
+    font-size:6.2pt}
+  .print-page.p-sheet tr.p-cascade td.p-cascade-val{background:#000;
+    color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .print-page.p-sheet tr.p-cascade td.p-resultado-label{text-align:center;
-    font-style:italic;font-weight:bold;background:#fff}
-  .print-page.p-sheet td.p-falta-cell{background:#f9dede;color:#c00000}
-  .print-page.p-sheet td.p-sobra-cell{background:#d7e1f2;color:#000}
-  /* gerência (v24, foto da planilha original de 04/12/2026): ABERTURA e
-     FECHAMENTO centralizados na folha, logo abaixo do título; coluna
-     esquerda estreita (NOTAS ABERTURA + DEPÓSITO, mesma largura, alinhadas
-     à esquerda) e coluna direita mais larga (NOTAS FECHAMENTO, DESPESAS e
-     PAGAMENTO DE NOTA com a mesma largura, alinhadas pela esquerda e pela
-     direita, com a borda direita na margem da folha, como o frentista). */
-  .p-ger-box{border:1.2px solid #000;background:#fff;width:34%;margin:0 auto}
-  .p-ger-box .p-ger-box-label{background:#d6ddb8;text-align:center;font-size:8pt;
-    font-weight:bold;padding:.7mm 1mm;border-bottom:1.2px solid #000;white-space:nowrap}
-  .p-ger-box .p-ger-box-value{display:flex;justify-content:space-between;gap:2mm;
-    font-size:13pt;font-weight:bold;padding:1.2mm 2mm;white-space:nowrap}
-  .p-ger-grid{display:grid;grid-template-columns:33% 1fr;column-gap:13%;
-    margin-top:6mm;align-items:start}
-  .p-notas-abertura{border:1.2px solid #000;text-align:center;font-size:8pt;
-    font-weight:bold;line-height:1.35;padding:1.4mm 1mm;margin-bottom:3mm;
-    min-height:11mm;display:flex;flex-direction:column;justify-content:center}
-  .p-notas-abertura .p-notas-abertura-val{font-size:10pt;margin-top:.6mm}
-  .p-notas-fechamento{border:1.2px solid #000;display:flex;align-items:center;
-    justify-content:space-between;gap:2mm;width:100%;padding:1.4mm 2mm;
-    margin:0 0 3mm;font-size:8pt;font-weight:bold;text-align:center;
-    min-height:11mm}
-  .p-notas-fechamento .p-notas-fechamento-val{font-size:9.5pt;white-space:nowrap}
-  .print-page.p-sheet table.p-ger-table{width:100%}
-  .print-page.p-sheet table.p-ger-table td{font-size:8pt;height:3.9mm;
-    padding:.4mm 1.4mm}
-  .print-page.p-sheet table.p-ger-table .p-title{font-size:8.4pt}
-  .print-page.p-sheet table.p-ger-table tr.p-ger-head td{text-align:center;
-    font-weight:bold;background:#fff;font-size:7.8pt}
-  .print-page.p-sheet table.p-ger-table td.p-ger-desc{text-align:left;
+    font-style:italic;font-weight:bold;background:#fff;font-size:6.2pt}
+  /* gerencia igual a pagina 2 do PDF: grade de 7 colunas de 23,23mm;
+     ABERTURA/FECHAMENTO nas colunas 3-4, PAGAMENTO DE NOTAS a esquerda
+     (colunas 1-2), DESPESAS e DEPOSITO a direita (colunas 4-6, descricao
+     com 2 colunas e valor com 1), 12 linhas fixas em cada tabela. */
+  .p-ger2{display:grid;grid-template-columns:repeat(7,23.23mm);
+    width:162.6mm;align-items:start}
+  .p-ger2-box{border:.6pt solid #000;background:#fff}
+  .p-ger2-box .p-ger2-box-label{background:#9bbb59;text-align:center;
+    font-size:7.44pt;font-weight:bold;height:3.2mm;
+    display:flex;align-items:center;justify-content:center;
+    border-bottom:.6pt solid #000;white-space:nowrap;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .p-ger2-box .p-ger2-box-value{display:flex;justify-content:space-between;
+    gap:2mm;font-size:12.4pt;font-weight:bold;height:6.4mm;
+    align-items:center;padding:0 1.6mm;white-space:nowrap}
+  .p-ger2-notas{border:1.1pt solid #000;background:#fff;height:6.56mm;
+    box-sizing:border-box;display:flex;align-items:center;
+    font-size:7.44pt;font-weight:bold}
+  .p-ger2-notas .p-ger2-notas-label{width:23.23mm;text-align:center;
+    line-height:1.15;flex-shrink:0}
+  .p-ger2-notas .p-ger2-notas-val{flex:1;padding:0 1.1mm}
+  .print-page.p-sheet table.p-ger2-table{width:100%}
+  .print-page.p-sheet table.p-ger2-table td{font-size:7.44pt;height:3.2mm}
+  .print-page.p-sheet table.p-ger2-table tr.p-ger2-head td{
+    text-align:center;font-weight:bold;background:#fff}
+  .print-page.p-sheet table.p-ger2-table td.p-ger2-desc{text-align:left;
     text-transform:uppercase;overflow:hidden;text-overflow:clip}
-  /* Tabela da gerência sem lançamento continua completa (título, cabeçalho,
-     1 linha em branco de respiro e Total), para não parecer cortada. */
-  .print-page.p-sheet table.p-ger-table tr.p-ger-empty td{height:3.9mm;background:#fff}
-  .print-page.p-sheet table.p-ger-table tr.p-ger-total td{border:none;
-    border-top:1.2px solid #000;background:#fff}
-  .print-page.p-sheet table.p-ger-table tr.p-ger-total td.p-ger-total-label{
-    text-align:right}
-  .p-pagamento-wrap{margin-top:5mm}
-  .p-fechamento-gerencia{margin-top:6mm}
-  /* Na gerência, título + lançamentos + Total de cada tabela ficam juntos,
-     e as caixinhas de abertura/fechamento não partem entre páginas. */
-  .p-ger-box,.p-notas-abertura,.p-notas-fechamento,.p-pagamento-wrap,
-  .print-page.p-sheet table.p-ger-table{
+  .print-page.p-sheet table.p-ger2-table tr.p-ger2-total td{border:none;
+    font-weight:bold;height:3.4mm;vertical-align:top;padding-top:.4mm}
+  .print-page.p-sheet table.p-ger2-table tr.p-ger2-total td .p-ger2-underline{
+    border-bottom:.6pt solid #000;display:block;padding-bottom:.5mm}
+  .print-page.p-sheet table.p-ger2-table tr.p-ger2-total td.p-ger2-total-label{
+    text-align:center}
+  .p-ger2-box,.p-ger2-notas,.print-page.p-sheet table.p-ger2-table{
     break-inside:avoid;page-break-inside:avoid}
   .p-sheet-head,.p-date-line{break-inside:avoid;page-break-inside:avoid;
     break-after:avoid;page-break-after:avoid}
-  @page{size:A4 portrait;margin:7mm}
+  @page{size:A4 portrait;margin:0}
   @media print{
     .no-print{display:none !important}
     body{background:#fff !important;padding-bottom:0}
@@ -625,6 +624,9 @@
       width:100%;min-width:0;max-width:100%;margin:0 auto;padding:0;
       box-shadow:none;
     }
+    .print-page.p-sheet{width:210mm;min-height:296mm;
+      padding:11.8mm 29.2mm 0 18.2mm}
+    .print-page:not(.p-sheet){padding:10mm 9mm}
     /* Gerência começa em folha nova só quando o frentista coube inteiro na
        primeira (classe decidida em adjustPrintPagination). Se o frentista
        tiver lançamento demais e passar para a segunda folha, a gerência
@@ -646,7 +648,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v27)
+   Caixa Frentista e Gerência — arquivo HTML único (v28)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1364,7 +1366,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"21/12/2026 v27"
+      versaoSistema:"22/12/2026 v28"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1817,7 +1819,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v27 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v28 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1835,7 +1837,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v27"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v28"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1879,7 +1881,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 21/12/2026 v27"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v28"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2531,7 +2533,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"21/12/2026 v27",
+    versao:"22/12/2026 v28",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3049,8 +3051,8 @@ function printColgroupHTML(cols){
 }
 /* Cabeçalho do relatório igual ao da planilha impressa: só texto serifado
    centralizado (empresa, CNPJ e endereço do cadastro, em maiúsculas),
-   caixinha DATA à esquerda e o título do caixa centralizado na largura
-   da folha, na mesma linha da DATA, fora da caixa.
+   caixinha DATA à esquerda e o título do caixa ao lado dela, como no
+   PDF modelo de 22/12/2026.
    A fênix pequena no canto superior direito aparece nas duas páginas
    (frentista e gerência), mesmo tamanho e mesma posição. Como ela é
    absoluta, não aumenta a altura do cabeçalho nem a paginação. */
@@ -3088,17 +3090,18 @@ function printMoneyHTML(centsVal,dashZero){
    a caixinha de borda vermelha com "TOTAL" itálico e o valor. Com qualquer
    número de funcionários fica dentro das bordas da tabela (correção v12). */
 function printTotalRowHTML(cols,sign,totalCents){
-  var value=printMoneyHTML(totalCents,false);
+  var value=printMoneyHTML(totalCents,true);
+  var signCls=sign==="+"?"p-sign p-sign-mais":"p-sign p-sign-menos";
   if(cols>=3){
     return '<tr class="p-total">'+
       (cols>3?'<td colspan="'+(cols-3)+'"></td>':"")+
-      '<td class="p-sign">('+sign+')</td>'+
+      '<td class="'+signCls+'">('+sign+')</td>'+
       '<td class="p-total-label">TOTAL</td>'+
       '<td class="p-total-value">'+value+'</td></tr>';
   }
   if(cols===2){
     return '<tr class="p-total">'+
-      '<td class="p-total-label"><span class="p-sign" style="color:#2e5496">('+sign+')</span> TOTAL</td>'+
+      '<td class="p-total-label"><span class="'+signCls+'">('+sign+')</span> TOTAL</td>'+
       '<td class="p-total-value">'+value+'</td></tr>';
   }
   return '<tr class="p-total"><td class="p-total-value">'+
@@ -3108,7 +3111,7 @@ function printTotalRowHTML(cols,sign,totalCents){
 /* Faixa preta do valor acumulado, só no trecho da direita, como na foto.
    No fim, o rótulo é RESULTADO itálico ao lado da faixa. */
 function printCascadeRowHTML(cols,runningCents,label){
-  var value=printMoneyHTML(runningCents,false);
+  var value=printMoneyHTML(runningCents,true);
   if(cols>=2){
     return '<tr class="p-cascade">'+
       (cols>2?'<td colspan="'+(cols-2)+'"></td>':"")+
@@ -3120,55 +3123,61 @@ function printCascadeRowHTML(cols,runningCents,label){
     '<span class="p-num">'+esc(fmt(runningCents))+'</span></span></td></tr>';
 }
 function printSectionHTML(opts){
-  var names=opts.names||[], cols=Math.max(1,names.length), html="";
-  /* Tabela própria por seção (com o colgroup de larguras iguais): é isso que
-     permite o break-inside:avoid segurar título + valores + total juntos na
-     mesma folha quando o dia tem lançamento demais para uma página só. */
+  var names=opts.names||[];
+  var cols=Math.max(7,names.length,opts.cols||0), html="";
+  /* Tabela propria por secao: na impressao ela nunca parte no meio. */
   html+='<table class="p-frentista p-section">'+printColgroupHTML(cols)+'<tbody>';
-  /* No relatório só aparece linha com lançamento preenchido: nenhuma
-     linha/campo vazio embaixo dos valores, em nenhuma seção. Seção sem
-     nenhum lançamento sai só com o título e o total (mais a faixa do
-     acumulado), sem nomes, sem subtotal e sem linha em branco. */
-  var filled=(opts.rows||[]).filter(function(row){ return !isEmptyRow(row); });
-  html+='<tr><td class="p-title'+(opts.kind==="falta"?" p-title-faltas":"")+
-    '" colspan="'+cols+'">'+esc(opts.title)+'</td></tr>';
-  if(opts.showNames&&filled.length){
-    /* Nomes só no cabeçalho da SANGRIA, como na foto. */
-    html+='<tr class="p-names">'+(names.length
-      ? names.map(function(n){ return '<td>'+esc(n)+'</td>'; }).join("")
-      : '<td>SEM FUNCIONÁRIO NESTE DIA</td>')+'</tr>';
+  /* v28, igual ao PDF da planilha: cada secao imprime o numero fixo de
+     linhas do modelo, mesmo vazias. Se o dia tiver mais lancamentos que
+     as linhas do modelo, a secao cresce ate a ultima linha preenchida,
+     sem cortar valor nenhum. */
+  var rows=(opts.rows||[]).slice();
+  var fixed=opts.fixedRows||1;
+  var lastFilled=-1;
+  rows.forEach(function(row,i){ if(!isEmptyRow(row)) lastFilled=i; });
+  var show=Math.max(fixed,lastFilled+1);
+  while(rows.length<show) rows.push(emptyRow(cols));
+  rows=rows.slice(0,show);
+  var titleCls="p-title"+
+    (opts.kind==="falta"?" p-title-faltas":
+     opts.kind==="sobra"?" p-title-sobras":"");
+  html+='<tr><td class="'+titleCls+'" colspan="'+cols+'">'+
+    esc(opts.title)+'</td></tr>';
+  if(opts.showNames){
+    /* Nomes so no cabecalho das SANGRIAS, como na planilha (linha 13).
+       Coluna sem funcionario fica em branco, igual ao modelo. */
+    html+='<tr class="p-names">';
+    for(var n=0;n<cols;n++){
+      html+='<td>'+esc(names[n]||"")+'</td>';
+    }
+    html+='</tr>';
   }
-  for(var r=0;r<filled.length;r++){
-    var row=filled[r];
+  for(var r=0;r<rows.length;r++){
+    var row=rows[r];
     html+='<tr>';
     for(var i=0;i<cols;i++){
       var v=row?row[i]:null;
-      var cls="", content="";
+      var content="";
       if(v!=null){
         var cv=cents(v);
-        if(opts.kind==="falta"){
-          if(cv>0) cls=' class="p-falta-cell"';
-          content=printMoneyHTML(cv,true);
-        }else if(opts.kind==="sobra"){
-          /* Sobra sai negativa, como na planilha: -R$ valor, fundo azul. */
-          if(cv>0) cls=' class="p-sobra-cell"';
+        if(opts.kind==="sobra"){
+          /* Sobra sai negativa, como na planilha: -R$ valor. */
           content=printMoneyHTML(cv>0?-cv:0,true);
-        }else if(opts.kind==="residuo"){
-          content=printMoneyHTML(cv,true);
         }else{
-          content=printMoneyHTML(cv,false);
+          content=printMoneyHTML(cv,true);
         }
       }else if(opts.kind==="falta"||opts.kind==="sobra"||opts.kind==="residuo"){
         content=printMoneyHTML(0,true);
       }
-      html+='<td'+cls+'>'+content+'</td>';
+      html+='<td>'+content+'</td>';
     }
     html+='</tr>';
   }
-  if(filled.length&&opts.empSubtotal&&(opts.showSubtotal||filled.length>1)){
+  if(opts.showSubtotal){
     html+='<tr class="p-subtotal">';
     for(var j=0;j<cols;j++){
-      html+='<td>'+printMoneyHTML(opts.empSubtotal[j]||0,true)+'</td>';
+      html+='<td'+(opts.subtotal12?' class="p-subtotal-12"':"")+'>'+
+        printMoneyHTML((opts.empSubtotal||[])[j]||0,true)+'</td>';
     }
     html+='</tr>';
   }
@@ -3179,61 +3188,65 @@ function printSectionHTML(opts){
 }
 function printCaixaHTML(date,payload){
   var c=calc(payload);
-  var cols=Math.max(1,payload.funcionarios.length);
+  var cols=Math.max(7,payload.funcionarios.length);
   function run(label){
     for(var i=0;i<c.cascade.length;i++) if(c.cascade[i].label===label) return c.cascade[i].running;
     return 0;
   }
   var empresa=empresaDoCaixa(payload);
-  /* Quantas linhas o frentista vai imprimir: com muito lançamento aperta a
-     densidade (p-dense/p-xdense) para continuar cabendo numa folha A4 só. */
-  var printRows=12; /* FALTAS + SOBRAS + RESÍDUOS: título, valores, total, faixa */
-  SECTIONS.forEach(function(s){
-    var filled=sectionRows(payload,s.key).filter(function(row){
-      return !isEmptyRow(row);
-    }).length;
-    printRows+=3+filled; /* título + lançamentos + TOTAL + faixa do acumulado */
-    if(s.key==="sangrias"&&filled) printRows+=1; /* linha dos nomes */
-    if(filled&&(s.key==="sangrias"||s.key==="notas"||s.key==="pixCnpj"||filled>1)){
-      printRows+=1; /* subtotal por funcionário */
-    }
-  });
   var pageClass="print-page p-sheet p-frentista-page"+
-    (cols>10?" p-xmany":cols>7?" p-many":"")+
-    (printRows>=70?" p-xdense":printRows>=60?" p-dense":"");
-  /* Página 1: CAIXA-FRENTISTA igual à planilha impressa. */
+    (cols>10?" p-xmany":cols>7?" p-many":"");
+  /* Pagina 1: CAIXA-FRENTISTA identico ao PDF da planilha, com o numero
+     fixo de linhas de cada secao (sangrias 11, notas 5, pix cnpj 6,
+     as outras 1), mesmo vazias. Mais lancamento que o modelo faz a
+     secao crescer; menos de 7 funcionarios completa as colunas em
+     branco; mais de 7 aperta as colunas na mesma largura. */
   var html='<div class="'+pageClass+'">'+
     printSheetHeaderHTML(date,"CAIXA-FRENTISTA",empresa,true);
-  /* Sem linhas em branco fixas em nenhuma seção: só o que foi lançado. */
   var sectionPrint={
-    sangrias:{title:"SANGRIA",showNames:true,showSubtotal:true},
-    notas:{showSubtotal:true},
-    pixCnpj:{showSubtotal:true}
+    fechamento:{fixedRows:1},
+    desconto:{fixedRows:1},
+    sangrias:{fixedRows:11,showNames:true,showSubtotal:true},
+    notas:{fixedRows:5,showSubtotal:true},
+    ticketLog:{fixedRows:1,showSubtotal:true},
+    getnet:{fixedRows:1},
+    pixCnpj:{fixedRows:6,showSubtotal:true,subtotal12:true},
+    pixMaquina:{fixedRows:1}
   };
   SECTIONS.forEach(function(s){
+    /* A planilha modelo nao tem CARTAO TICKET LOG: a secao so entra no
+       relatorio quando o dia tem valor lancado nela, para nao esconder
+       dinheiro nem mudar o modelo nos dias sem Ticket Log. */
+    if(s.key==="ticketLog"&&
+       !sectionRows(payload,s.key).some(function(row){
+         return !isEmptyRow(row);
+       })) return;
     var cfg=sectionPrint[s.key]||{};
     html+=printSectionHTML({
-      title:cfg.title||s.title, sign:s.sign,
-      rows:sectionRows(payload,s.key),
+      title:s.title, sign:s.sign, cols:cols,
+      rows:sectionRows(payload,s.key), fixedRows:cfg.fixedRows||1,
       empSubtotal:c.empSubtotal[s.key], totalCents:c.totals[s.key],
       runningCents:run(s.title), names:payload.funcionarios,
-      showNames:cfg.showNames===true, showSubtotal:cfg.showSubtotal===true
+      showNames:cfg.showNames===true, showSubtotal:cfg.showSubtotal===true,
+      subtotal12:cfg.subtotal12===true
     });
   });
+  /* Faixa preta das FALTAS positiva (para cobrar) e das SOBRAS negativa
+     (para devolver), regra do Fabrício de 21/12 (v25), mantida. */
   html+=printSectionHTML({
-    title:"FALTAS", sign:"-", kind:"falta",
+    title:"FALTAS", sign:"-", kind:"falta", cols:cols, fixedRows:1,
     rows:[c.falta.map(function(v){return v/100;})],
     totalCents:c.totalFaltas, runningCents:-run("FALTAS"),
     names:payload.funcionarios
   });
   html+=printSectionHTML({
-    title:"SOBRAS", sign:"-", kind:"sobra",
+    title:"SOBRAS", sign:"-", kind:"sobra", cols:cols, fixedRows:1,
     rows:[c.sobra.map(function(v){return v/100;})],
     totalCents:-c.totalSobras, runningCents:-run("SOBRAS"),
     names:payload.funcionarios
   });
   html+=printSectionHTML({
-    title:"RESÍDUOS", sign:"-", kind:"residuo",
+    title:"RESÍDUOS", sign:"-", kind:"residuo", cols:cols, fixedRows:1,
     rows:[c.residuo.map(function(v){return v/100;})],
     totalCents:c.totalResiduos, runningCents:c.resultado,
     cascadeLabel:"RESULTADO",
@@ -3241,89 +3254,74 @@ function printCaixaHTML(date,payload){
   });
   html+='</div>';
 
-  /* Página 2: CAIXA-GERÊNCIA igual à planilha impressa, com as tabelas
-     estreitas à esquerda/centro e o resto da folha em branco. Começa em
-     folha nova quando o frentista coube na primeira; se ele passou para a
-     segunda, a gerência continua depois dele (adjustPrintPagination). */
-  function gerBoxHTML(label,centsVal,extraCls){
+  /* Pagina 2: CAIXA-GERÊNCIA identico a pagina 2 do PDF. ABERTURA e
+     FECHAMENTO nas colunas 3-4, PAGAMENTO DE NOTAS a esquerda,
+     LANÇAMENTO DE DESPESAS e LANÇAMENTO DE DEPOSITO a direita, cada
+     tabela com 12 linhas fixas (cresce se tiver mais lancamento). */
+  function gerBoxHTML(label,centsVal){
     var rs=centsVal<0?"-R$":"R$";
-    return '<div class="p-ger-box '+(extraCls||"")+'">'+
-      '<div class="p-ger-box-label">'+esc(label)+'</div>'+
-      '<div class="p-ger-box-value"><span>'+rs+'</span><span>'+
-      esc(fmtPlain(Math.abs(centsVal)))+'</span></div></div>';
+    var num=centsVal===0?"-":fmtPlain(Math.abs(centsVal));
+    return '<div class="p-ger2-box">'+
+      '<div class="p-ger2-box-label">'+esc(label)+'</div>'+
+      '<div class="p-ger2-box-value"><span>'+rs+'</span><span>'+
+      esc(num)+'</span></div></div>';
   }
-  var depositosPrint=payload.depositos.filter(function(it){
-    return !isEmptyGerenciaItem("depositos",it);
-  });
-  var despesasPrint=payload.despesas.filter(function(it){
-    return !isEmptyGerenciaItem("despesas",it);
-  });
-  var pagamentosPrint=payload.pagamentosNota.filter(function(it){
-    return !isEmptyGerenciaItem("pagamentosNota",it);
-  });
+  function gerTableHTML(title,headLeft,items,textOf,totalCents,wideDesc){
+    var list=items.slice();
+    var lastFilled=-1;
+    list.forEach(function(it,i){
+      if(it&&(it.valor!=null||String(textOf(it)||"").trim()!=="")) lastFilled=i;
+    });
+    var show=Math.max(12,lastFilled+1);
+    while(list.length<show) list.push(null);
+    list=list.slice(0,show);
+    var t='<table class="p-ger2-table"><colgroup>'+
+      (wideDesc?'<col style="width:66.6667%"><col style="width:33.3333%">'
+               :'<col style="width:50%"><col style="width:50%">')+
+      '</colgroup><tbody>'+
+      '<tr><td class="p-title" colspan="2">'+esc(title)+'</td></tr>'+
+      '<tr class="p-ger2-head"><td>'+esc(headLeft)+'</td><td>VALOR</td></tr>';
+    list.forEach(function(it){
+      t+='<tr><td class="p-ger2-desc">'+esc(it?textOf(it):"")+'</td>'+
+        '<td>'+(it&&it.valor!=null?printMoneyHTML(cents(it.valor),true):"")+
+        '</td></tr>';
+    });
+    t+='<tr class="p-ger2-total"><td class="p-ger2-total-label">'+
+      '<span class="p-ger2-underline">Total</span></td><td><span class="p-ger2-underline">'+
+      printMoneyHTML(totalCents,true)+'</span></td></tr>'+
+      '</tbody></table>';
+    return t;
+  }
   html+='<div class="print-page p-sheet p-gerencia-page p-break-before">'+
     printSheetHeaderHTML(date,"CAIXA-GERÊNCIA",empresa,true);
-  html+=gerBoxHTML("ABERTURA - GERÊNCIA",c.aberturaGerencia,"");
-  html+='<div class="p-ger-grid"><div>';
-  html+='<div class="p-notas-abertura">NOTAS<br>ABERTURA'+
+  html+='<div class="p-ger2">';
+  html+='<div style="grid-column:3/5">'+
+    gerBoxHTML("ABERTURA - GERÊNCIA",c.aberturaGerencia)+'</div>';
+  html+='<div style="grid-column:1/8;height:5.2mm"></div>';
+  html+='<div class="p-ger2-notas" style="grid-column:1/3">'+
+    '<span class="p-ger2-notas-label">NOTAS<br>ABERTURA</span>'+
+    '<span class="p-ger2-notas-val">'+
     (payload.notasAbertura==null?""
-      :'<div class="p-notas-abertura-val">'+esc(fmt(cents(payload.notasAbertura)))+'</div>')+
-    '</div>';
-  /* Depósito, despesas e pagamento de nota sempre saem como tabela
-     completa, mesmo sem lançamento: título, cabeçalho com bordas, os
-     lançamentos (ou só 1 linha em branco de respiro quando vazio, sem
-     voltar com as muitas linhas vazias) e o Total alinhado na largura
-     da tabela. Assim nenhuma tabela parece cortada. */
-  html+='<table class="p-ger-table"><colgroup><col style="width:50%">'+
-    '<col style="width:50%"></colgroup><tbody>'+
-    '<tr><td class="p-title" colspan="2">DEPOSITO</td></tr>'+
-    '<tr class="p-ger-head"><td>DATA</td><td>VALOR</td></tr>';
-  if(!depositosPrint.length){
-    html+='<tr class="p-ger-empty"><td>&nbsp;</td><td>&nbsp;</td></tr>';
-  }
-  for(var di=0;di<depositosPrint.length;di++){
-    var dep=depositosPrint[di];
-    html+='<tr><td class="p-center">'+(dep&&dep.data?esc(fmtDateBR(dep.data)):"")+'</td>'+
-      '<td>'+(dep&&dep.valor!=null?printMoneyHTML(cents(dep.valor),false):"")+'</td></tr>';
-  }
-  html+='<tr class="p-ger-total"><td class="p-ger-total-label">Total</td>'+
-    '<td>'+printMoneyHTML(c.totalDepositos,true)+'</td></tr>'+
-    '</tbody></table></div><div>';
-  html+='<div class="p-notas-fechamento"><span>NOTAS<br>FECHAMENTO</span>'+
-    '<span class="p-notas-fechamento-val">'+esc(fmt(c.notasFechamento))+'</span></div>';
-  html+='<table class="p-ger-table"><colgroup><col style="width:68%">'+
-    '<col style="width:32%"></colgroup><tbody>'+
-    '<tr><td class="p-title" colspan="2">LANÇAMENTO DE DESPESAS</td></tr>'+
-    '<tr class="p-ger-head"><td>DESCRIÇÃO</td><td>VALOR</td></tr>';
-  if(!despesasPrint.length){
-    html+='<tr class="p-ger-empty"><td>&nbsp;</td><td>&nbsp;</td></tr>';
-  }
-  for(var ei=0;ei<despesasPrint.length;ei++){
-    var desp=despesasPrint[ei];
-    html+='<tr><td class="p-ger-desc">'+esc(desp?desp.descricao:"")+'</td>'+
-      '<td>'+(desp&&desp.valor!=null?printMoneyHTML(cents(desp.valor),false):"")+'</td></tr>';
-  }
-  html+='<tr class="p-ger-total"><td class="p-ger-total-label">Total</td>'+
-    '<td>'+printMoneyHTML(c.totalDespesas,true)+'</td></tr>'+
-    '</tbody></table>';
-  html+='<div class="p-pagamento-wrap"><table class="p-ger-table">'+
-    '<colgroup><col style="width:68%"><col style="width:32%"></colgroup><tbody>'+
-    '<tr><td class="p-title" colspan="2">PAGAMENTO DE NOTA</td></tr>'+
-    '<tr class="p-ger-head"><td>CLIENTE</td><td>VALOR</td></tr>';
-  if(!pagamentosPrint.length){
-    html+='<tr class="p-ger-empty"><td>&nbsp;</td><td>&nbsp;</td></tr>';
-  }
-  for(var pi=0;pi<pagamentosPrint.length;pi++){
-    var pag=pagamentosPrint[pi];
-    html+='<tr><td class="p-ger-desc">'+esc(pag?pag.cliente:"")+'</td>'+
-      '<td>'+(pag&&pag.valor!=null?printMoneyHTML(cents(pag.valor),false):"")+'</td></tr>';
-  }
-  html+='<tr class="p-ger-total"><td class="p-ger-total-label">Total</td>'+
-    '<td>'+printMoneyHTML(c.totalPagamentos,true)+'</td></tr>'+
-    '</tbody></table></div>';
+      :printMoneyHTML(cents(payload.notasAbertura),true))+'</span></div>';
+  html+='<div class="p-ger2-notas" style="grid-column:4/6">'+
+    '<span class="p-ger2-notas-label">NOTAS<br>FECHAMENTO</span>'+
+    '<span class="p-ger2-notas-val">'+
+    printMoneyHTML(c.notasFechamento,true)+'</span></div>';
+  html+='<div style="grid-column:1/8;height:3.1mm"></div>';
+  html+='<div style="grid-column:1/3">'+gerTableHTML(
+    "PAGAMENTO DE NOTAS","CLIENTE",payload.pagamentosNota,
+    function(it){return it.cliente||"";},c.totalPagamentos,false)+'</div>';
+  html+='<div style="grid-column:4/7">'+gerTableHTML(
+    "LANÇAMENTO DE DESPESAS","DESCRIÇÃO",payload.despesas,
+    function(it){return it.descricao||"";},c.totalDespesas,true)+'</div>';
+  html+='<div style="grid-column:4/7;margin-top:3.1mm">'+gerTableHTML(
+    "LANÇAMENTO DE DEPOSITO","DESCRIÇÃO",payload.depositos,
+    function(it){return it.data?fmtDateBR(it.data):"";},
+    c.totalDepositos,true)+'</div>';
+  html+='<div style="grid-column:1/8;height:6.2mm"></div>';
+  html+='<div style="grid-column:3/5">'+
+    gerBoxHTML("FECHAMENTO - GERÊNCIA",c.fechamentoGerencia)+'</div>';
   html+='</div></div>';
-  html+=gerBoxHTML("FECHAMENTO - GERÊNCIA",c.fechamentoGerencia,"p-fechamento-gerencia");
-  html+='</div>';
   return html;
 }
 /* Decide se a gerência começa em folha nova ou continua depois do frentista.
@@ -3338,8 +3336,8 @@ function adjustPrintPagination(root){
   var frentista=root.querySelector(".p-frentista-page");
   var gerencia=root.querySelector(".p-gerencia-page");
   if(!frentista||!gerencia) return;
-  var contentMm=frentista.offsetHeight*25.4/96-12; /* tira o padding da prévia */
-  var cabeNumaFolha=contentMm<=279;
+  var contentMm=frentista.offsetHeight*25.4/96;
+  var cabeNumaFolha=contentMm<=296;
   gerencia.classList.toggle("p-break-before",cabeNumaFolha);
   gerencia.classList.toggle("p-continue",!cabeNumaFolha);
 }
@@ -3385,7 +3383,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 21/12/2026 v27");
+  var p=el("p","small dim","Versão 22/12/2026 v28");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
