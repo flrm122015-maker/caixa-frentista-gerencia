@@ -624,16 +624,19 @@
       width:100%;min-width:0;max-width:100%;margin:0 auto;padding:0;
       box-shadow:none;
     }
-    .print-page.p-sheet{width:210mm;min-height:296mm;
+    .print-page.p-sheet{width:210mm;min-height:0;
       padding:11.8mm 29.2mm 0 18.2mm}
     .print-page:not(.p-sheet){padding:10mm 9mm}
-    /* Gerência começa em folha nova só quando o frentista coube inteiro na
-       primeira (classe decidida em adjustPrintPagination). Se o frentista
-       tiver lançamento demais e passar para a segunda folha, a gerência
-       continua logo depois dele, com um espaçamento, sem folha em branco
-       no meio e sem empurrar o resto para uma terceira página à toa. */
+    /* v29: a gerência SEMPRE começa em folha nova, com o cabeçalho dela
+       no topo — nunca recebe resto do frentista vazando pra cima dela
+       (foto de 22/12/2026: RESÍDUOS sozinho no topo da folha dela).
+       O frentista é reduzido proporcionalmente pra caber numa página
+       (adjustPrintPagination); só num dia cheio demais ele passa pra
+       segunda folha, com quebra limpa entre seções/linhas. */
     .print-page.p-break-before{page-break-before:always;break-before:page}
-    .print-page.p-gerencia-page.p-continue{margin-top:9mm}
+    .print-page.p-overflow table.p-section,
+    .print-page.p-overflow table.p-ger2-table{
+      break-inside:auto;page-break-inside:auto}
     .print-page tr{break-inside:avoid;page-break-inside:avoid}
     .print-page td,.print-page th,.print-page div{
       -webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -648,7 +651,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v28)
+   Caixa Frentista e Gerência — arquivo HTML único (v29)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1366,7 +1369,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"22/12/2026 v28"
+      versaoSistema:"22/12/2026 v29"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1819,7 +1822,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v28 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v29 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1837,7 +1840,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v28"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v29"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1881,7 +1884,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v28"));
+  card.appendChild(el("p","login-version","Versão 22/12/2026 v29"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2533,7 +2536,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"22/12/2026 v28",
+    versao:"22/12/2026 v29",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3127,15 +3130,15 @@ function printSectionHTML(opts){
   var cols=Math.max(7,names.length,opts.cols||0), html="";
   /* Tabela propria por secao: na impressao ela nunca parte no meio. */
   html+='<table class="p-frentista p-section">'+printColgroupHTML(cols)+'<tbody>';
-  /* v28, igual ao PDF da planilha: cada secao imprime o numero fixo de
-     linhas do modelo, mesmo vazias. Se o dia tiver mais lancamentos que
-     as linhas do modelo, a secao cresce ate a ultima linha preenchida,
-     sem cortar valor nenhum. */
+  /* v29 (pedido do Fabrício em 22/12/2026, do uso real): imprime só as
+     linhas que têm lançamento, sem linha vazia sobrando no fim da seção
+     (a v28 imprimia as linhas fixas do modelo: sangrias 11, notas 5,
+     pix CNPJ 6 — sobravam vazias). Seção sem nenhum lançamento imprime
+     1 linha vazia, pra seção não sumir do relatório. */
   var rows=(opts.rows||[]).slice();
-  var fixed=opts.fixedRows||1;
   var lastFilled=-1;
   rows.forEach(function(row,i){ if(!isEmptyRow(row)) lastFilled=i; });
-  var show=Math.max(fixed,lastFilled+1);
+  var show=Math.max(1,lastFilled+1);
   while(rows.length<show) rows.push(emptyRow(cols));
   rows=rows.slice(0,show);
   var titleCls="p-title"+
@@ -3196,22 +3199,21 @@ function printCaixaHTML(date,payload){
   var empresa=empresaDoCaixa(payload);
   var pageClass="print-page p-sheet p-frentista-page"+
     (cols>10?" p-xmany":cols>7?" p-many":"");
-  /* Pagina 1: CAIXA-FRENTISTA identico ao PDF da planilha, com o numero
-     fixo de linhas de cada secao (sangrias 11, notas 5, pix cnpj 6,
-     as outras 1), mesmo vazias. Mais lancamento que o modelo faz a
-     secao crescer; menos de 7 funcionarios completa as colunas em
-     branco; mais de 7 aperta as colunas na mesma largura. */
+  /* Pagina 1: CAIXA-FRENTISTA igual ao PDF da planilha, mas imprimindo
+     só as linhas com lançamento de cada seção (v29, pedido do Fabrício;
+     seção vazia imprime 1 linha). Menos de 7 funcionarios completa as
+     colunas em branco; mais de 7 aperta as colunas na mesma largura. */
   var html='<div class="'+pageClass+'">'+
     printSheetHeaderHTML(date,"CAIXA-FRENTISTA",empresa,true);
   var sectionPrint={
-    fechamento:{fixedRows:1},
-    desconto:{fixedRows:1},
-    sangrias:{fixedRows:11,showNames:true,showSubtotal:true},
-    notas:{fixedRows:5,showSubtotal:true},
-    ticketLog:{fixedRows:1,showSubtotal:true},
-    getnet:{fixedRows:1},
-    pixCnpj:{fixedRows:6,showSubtotal:true,subtotal12:true},
-    pixMaquina:{fixedRows:1}
+    fechamento:{},
+    desconto:{},
+    sangrias:{showNames:true,showSubtotal:true},
+    notas:{showSubtotal:true},
+    ticketLog:{showSubtotal:true},
+    getnet:{},
+    pixCnpj:{showSubtotal:true,subtotal12:true},
+    pixMaquina:{}
   };
   SECTIONS.forEach(function(s){
     /* A planilha modelo nao tem CARTAO TICKET LOG: a secao so entra no
@@ -3224,7 +3226,7 @@ function printCaixaHTML(date,payload){
     var cfg=sectionPrint[s.key]||{};
     html+=printSectionHTML({
       title:s.title, sign:s.sign, cols:cols,
-      rows:sectionRows(payload,s.key), fixedRows:cfg.fixedRows||1,
+      rows:sectionRows(payload,s.key),
       empSubtotal:c.empSubtotal[s.key], totalCents:c.totals[s.key],
       runningCents:run(s.title), names:payload.funcionarios,
       showNames:cfg.showNames===true, showSubtotal:cfg.showSubtotal===true,
@@ -3234,19 +3236,19 @@ function printCaixaHTML(date,payload){
   /* Faixa preta das FALTAS positiva (para cobrar) e das SOBRAS negativa
      (para devolver), regra do Fabrício de 21/12 (v25), mantida. */
   html+=printSectionHTML({
-    title:"FALTAS", sign:"-", kind:"falta", cols:cols, fixedRows:1,
+    title:"FALTAS", sign:"-", kind:"falta", cols:cols,
     rows:[c.falta.map(function(v){return v/100;})],
     totalCents:c.totalFaltas, runningCents:-run("FALTAS"),
     names:payload.funcionarios
   });
   html+=printSectionHTML({
-    title:"SOBRAS", sign:"-", kind:"sobra", cols:cols, fixedRows:1,
+    title:"SOBRAS", sign:"-", kind:"sobra", cols:cols,
     rows:[c.sobra.map(function(v){return v/100;})],
     totalCents:-c.totalSobras, runningCents:-run("SOBRAS"),
     names:payload.funcionarios
   });
   html+=printSectionHTML({
-    title:"RESÍDUOS", sign:"-", kind:"residuo", cols:cols, fixedRows:1,
+    title:"RESÍDUOS", sign:"-", kind:"residuo", cols:cols,
     rows:[c.residuo.map(function(v){return v/100;})],
     totalCents:c.totalResiduos, runningCents:c.resultado,
     cascadeLabel:"RESULTADO",
@@ -3257,7 +3259,7 @@ function printCaixaHTML(date,payload){
   /* Pagina 2: CAIXA-GERÊNCIA identico a pagina 2 do PDF. ABERTURA e
      FECHAMENTO nas colunas 3-4, PAGAMENTO DE NOTAS a esquerda,
      LANÇAMENTO DE DESPESAS e LANÇAMENTO DE DEPOSITO a direita, cada
-     tabela com 12 linhas fixas (cresce se tiver mais lancamento). */
+     tabela só com as linhas lançadas (v29; vazia imprime 1 linha). */
   function gerBoxHTML(label,centsVal){
     var rs=centsVal<0?"-R$":"R$";
     var num=centsVal===0?"-":fmtPlain(Math.abs(centsVal));
@@ -3272,7 +3274,7 @@ function printCaixaHTML(date,payload){
     list.forEach(function(it,i){
       if(it&&(it.valor!=null||String(textOf(it)||"").trim()!=="")) lastFilled=i;
     });
-    var show=Math.max(12,lastFilled+1);
+    var show=Math.max(1,lastFilled+1); /* v29: sem linha vazia sobrando */
     while(list.length<show) list.push(null);
     list=list.slice(0,show);
     var t='<table class="p-ger2-table"><colgroup>'+
@@ -3324,22 +3326,38 @@ function printCaixaHTML(date,payload){
   html+='</div></div>';
   return html;
 }
-/* Decide se a gerência começa em folha nova ou continua depois do frentista.
-   A prévia tem a largura do A4 (210mm) com 7mm de respiro de cada lado,
-   igual à margem de impressão, então a altura medida aqui é a altura que
-   vai para o papel: cabendo nos 283mm úteis da folha (297 - 7 - 7, com uma
-   folguinha), a gerência vai para a página 2; passando disso, ela continua
-   na mesma folha em que o frentista terminou, com um espaçamento — nunca
-   sobra uma página quase em branco no meio. */
+/* v29 — paginação do relatório (fotos do Fabrício de 22/12/2026):
+   o frentista estourou a folha e a última seção (RESÍDUOS) vazou sozinha
+   pro topo da folha da gerência. Correção:
+   1) mede a altura real do conteúdo de cada página (sem o min-height da
+      prévia) e, se passar da folha A4, reduz a página inteira de forma
+      proporcional (zoom), suave, até caber numa página só — no máximo
+      até 75% do tamanho do modelo, pra não ficar ilegível;
+   2) dia cheio demais (nem a 75% cabe): a quebra fica limpa, entre
+      seções ou entre linhas de uma seção grande, nunca cortando linha;
+   3) a gerência sempre começa em folha nova (p-break-before fixo no
+      HTML), com o cabeçalho dela no topo.
+   A mesma redução vale pra prévia na tela, pra ele ver como vai sair. */
 function adjustPrintPagination(root){
   if(!root||!root.querySelector) return;
-  var frentista=root.querySelector(".p-frentista-page");
+  var PAGINA_MM=291; /* A4 297mm menos respiro de segurança no rodapé */
+  var MIN_ZOOM=0.75;
+  [".p-frentista-page",".p-gerencia-page"].forEach(function(sel){
+    var page=root.querySelector(sel);
+    if(!page) return;
+    page.style.zoom="";
+    page.classList.remove("p-overflow");
+    var minH=page.style.minHeight;
+    page.style.minHeight="0";
+    var alturaMm=page.offsetHeight*25.4/96;
+    page.style.minHeight=minH;
+    if(alturaMm<=PAGINA_MM) return;
+    var zoom=Math.max(MIN_ZOOM,Math.floor(PAGINA_MM/alturaMm*1000)/1000);
+    page.style.zoom=String(zoom);
+    if(alturaMm*zoom>PAGINA_MM+0.5) page.classList.add("p-overflow");
+  });
   var gerencia=root.querySelector(".p-gerencia-page");
-  if(!frentista||!gerencia) return;
-  var contentMm=frentista.offsetHeight*25.4/96;
-  var cabeNumaFolha=contentMm<=296;
-  gerencia.classList.toggle("p-break-before",cabeNumaFolha);
-  gerencia.classList.toggle("p-continue",!cabeNumaFolha);
+  if(gerencia) gerencia.classList.add("p-break-before");
 }
 function printFaltasHTML(data){
   var html='<div class="print-page">'+
@@ -3383,7 +3401,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 22/12/2026 v28");
+  var p=el("p","small dim","Versão 22/12/2026 v29");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
