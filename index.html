@@ -620,6 +620,17 @@
     break-inside:avoid;page-break-inside:avoid}
   .p-sheet-head,.p-date-line{break-inside:avoid;page-break-inside:avoid;
     break-after:avoid;page-break-after:avoid}
+  /* v31 (relato do Fabrício em 23/12/2026: na prévia as faltas ficam
+     vermelhas, mas na impressão saíam pretas): força a cor exata em
+     TODOS os elementos do relatório, inclusive os textos (span) dentro
+     das células — antes a regra valia só para td/th/div e o navegador
+     podia descartar a cor na hora de imprimir. Vale para o relatório
+     inteiro: faixas cinzas, verde da gerência, vermelho das faltas,
+     azul das sobras, banda preta e borda vermelha do TOTAL. */
+  .print-page,.print-page *{
+    -webkit-print-color-adjust:exact !important;
+    print-color-adjust:exact !important;
+    forced-color-adjust:none}
   @page{size:A4 portrait;margin:0}
   @media print{
     .no-print{display:none !important}
@@ -643,8 +654,22 @@
     .print-page.p-overflow table.p-ger2-table{
       break-inside:auto;page-break-inside:auto}
     .print-page tr{break-inside:avoid;page-break-inside:avoid}
-    .print-page td,.print-page th,.print-page div{
-      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    /* v31: cor exata em tudo que imprime, sem exceção, e as cores do
+       relatório repetidas aqui dentro do @media print com !important,
+       para nenhuma regra sobrescrever na folha impressa. */
+    .print-page,.print-page *{
+      -webkit-print-color-adjust:exact !important;
+      print-color-adjust:exact !important;
+      forced-color-adjust:none}
+    .print-page.p-sheet .p-title-faltas{color:#ff0000 !important}
+    .print-page.p-sheet table.p-section-faltas tr.p-falta-values td,
+    .print-page.p-sheet table.p-section-faltas tr.p-falta-values td *,
+    .print-page.p-sheet table.p-section-faltas tr.p-total td.p-total-value,
+    .print-page.p-sheet table.p-section-faltas tr.p-total td.p-total-value *{
+      color:#ff0000 !important}
+    .print-page.p-sheet .p-title-sobras{color:#17365d !important}
+    .print-page.p-sheet tr.p-total td.p-sign-mais{color:#0070c0 !important}
+    .print-page.p-sheet tr.p-total td.p-sign-menos{color:#ff0000 !important}
   }
 </style>
 </head>
@@ -656,7 +681,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v30)
+   Caixa Frentista e Gerência — arquivo HTML único (v31)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1374,7 +1399,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"23/12/2026 v30"
+      versaoSistema:"23/12/2026 v31"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1827,7 +1852,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v30 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v31 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1845,7 +1870,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v30"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v31"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1889,7 +1914,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v30"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v31"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2541,7 +2566,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"23/12/2026 v30",
+    versao:"23/12/2026 v31",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3408,7 +3433,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 23/12/2026 v30");
+  var p=el("p","small dim","Versão 23/12/2026 v31");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
