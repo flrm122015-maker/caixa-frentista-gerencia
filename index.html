@@ -554,6 +554,11 @@
   .print-page.p-sheet.p-many .p-title{font-size:6.8pt}
   .print-page.p-sheet.p-xmany .p-title{font-size:6pt}
   .print-page.p-sheet .p-title-faltas{color:#ff0000}
+  /* v30 (foto do Fabrício de 23/12/2026): na seção FALTAS, os valores
+     por funcionário e o valor do TOTAL saem em vermelho, como o título.
+     Só a cor da fonte muda; borda, fundo e banda preta ficam iguais. */
+  .print-page.p-sheet table.p-section-faltas tr.p-falta-values td,
+  .print-page.p-sheet table.p-section-faltas tr.p-total td.p-total-value{color:#ff0000}
   .print-page.p-sheet .p-title-sobras{color:#17365d}
   .print-page.p-sheet .p-names td{background:#fff;color:#000;
     font-weight:bold;text-align:center;font-size:7.44pt}
@@ -651,7 +656,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v29)
+   Caixa Frentista e Gerência — arquivo HTML único (v30)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1369,7 +1374,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"22/12/2026 v29"
+      versaoSistema:"23/12/2026 v30"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1822,7 +1827,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v29 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v30 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1840,7 +1845,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v29"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v30"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1884,7 +1889,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 22/12/2026 v29"));
+  card.appendChild(el("p","login-version","Versão 23/12/2026 v30"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2536,7 +2541,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"22/12/2026 v29",
+    versao:"23/12/2026 v30",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3129,7 +3134,9 @@ function printSectionHTML(opts){
   var names=opts.names||[];
   var cols=Math.max(7,names.length,opts.cols||0), html="";
   /* Tabela propria por secao: na impressao ela nunca parte no meio. */
-  html+='<table class="p-frentista p-section">'+printColgroupHTML(cols)+'<tbody>';
+  html+='<table class="p-frentista p-section'+
+    (opts.kind==="falta"?" p-section-faltas":"")+'">'+
+    printColgroupHTML(cols)+'<tbody>';
   /* v29 (pedido do Fabrício em 22/12/2026, do uso real): imprime só as
      linhas que têm lançamento, sem linha vazia sobrando no fim da seção
      (a v28 imprimia as linhas fixas do modelo: sangrias 11, notas 5,
@@ -3157,7 +3164,7 @@ function printSectionHTML(opts){
   }
   for(var r=0;r<rows.length;r++){
     var row=rows[r];
-    html+='<tr>';
+    html+='<tr'+(opts.kind==="falta"?' class="p-falta-values"':"")+'>';
     for(var i=0;i<cols;i++){
       var v=row?row[i]:null;
       var content="";
@@ -3401,7 +3408,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 22/12/2026 v29");
+  var p=el("p","small dim","Versão 23/12/2026 v30");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
