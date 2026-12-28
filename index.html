@@ -687,7 +687,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v34)
+   Caixa Frentista e Gerência — arquivo HTML único (v35)
    Banco de dados: Firebase (projeto caixa-fenix). A nuvem é a
    única casa dos caixas: cada caixa é um documento próprio em
    usuarios/{uid}/caixas/{data|empresa} e os cadastros ficam em
@@ -1141,6 +1141,7 @@ function seedDB(){
       return {id:"f"+(i+1),name:name,active:true};
     }),
     records: records,
+    lancamentos: {},
     /* Banco novo já nasce na v7: não precisa migrar nada. */
     migracaoV7SemNomesDiaVazio: true
   };
@@ -1201,6 +1202,57 @@ function formatCNPJ(text){
   return digits.slice(0,2)+"."+digits.slice(2,5)+"."+digits.slice(5,8)+"/"+
     digits.slice(8,12)+"-"+digits.slice(12);
 }
+/* ---------- lançamentos manuais de faltas e descontos (v35) ----------
+   Anotações avulsas de falta, vale, quinzena ou outro desconto de um
+   funcionário, SEM caixa por trás — servem para o que aconteceu antes
+   de o sistema existir (os caixas salvos começam em 06/12/2026) ou
+   fora dele. Cada lançamento guarda o id do funcionário do cadastro
+   e uma CÓPIA do nome da época (igual às despesas vinculadas da v33):
+   renomear ou desativar no cadastro não muda o passado. Os manuais
+   moram na nuvem como documentos próprios em
+   usuarios/{uid}/lancamentos/{id} e só alimentam a tela de Faltas e
+   descontos: não entram em nenhum caixa nem no relatório do dia. */
+var LANCAMENTO_TIPOS = ["falta","vale","quinzena","outro"];
+function normalizeLancamento(raw){
+  if(!raw||typeof raw!=="object") return null;
+  if(typeof raw.id!=="string"||!raw.id) return null;
+  if(!isValidISODate(raw.date)) return null;
+  if(typeof raw.valor!=="number"||!isFinite(raw.valor)) return null;
+  return {
+    id: raw.id,
+    funcionarioId: (typeof raw.funcionarioId==="string"&&raw.funcionarioId)
+      ? raw.funcionarioId : null,
+    funcionarioNome: typeof raw.funcionarioNome==="string" ? raw.funcionarioNome : "",
+    date: raw.date,
+    tipo: LANCAMENTO_TIPOS.indexOf(raw.tipo)>=0 ? raw.tipo : "outro",
+    descricao: typeof raw.descricao==="string" ? raw.descricao : "",
+    valor: Math.round(raw.valor*100)/100
+  };
+}
+/* Aceita lista (formato do backup) ou objeto {id: lançamento} (formato
+   do banco) e devolve o objeto {id: lançamento} normalizado. */
+function normalizeLancamentos(input){
+  var out={};
+  var list=[];
+  if(Array.isArray(input)) list=input;
+  else if(input&&typeof input==="object"){
+    Object.keys(input).forEach(function(k){ list.push(input[k]); });
+  }
+  list.forEach(function(raw){
+    var e=normalizeLancamento(raw);
+    if(e) out[e.id]=e;
+  });
+  return out;
+}
+function lancamentosOrdenados(){
+  return Object.keys(db.lancamentos||{}).map(function(id){
+    return db.lancamentos[id];
+  }).sort(function(a,b){
+    if(a.date!==b.date) return a.date<b.date?1:-1;
+    return (a.funcionarioNome||"")<(b.funcionarioNome||"")?-1:1;
+  });
+}
+
 /* Monta o banco em memória a partir do objeto salvo (neste aparelho ou
    vindo da nuvem), sempre normalizando do mesmo jeito. */
 function dbFromParsed(parsed){
@@ -1213,6 +1265,7 @@ function dbFromParsed(parsed){
       return {id:(typeof f.id==="string"&&f.id)?f.id:("f"+(i+1)),name:f.name,active:f.active!==false};
     }) : [],
     records: {},
+    lancamentos: normalizeLancamentos(parsed.lancamentos),
     migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true
   };
   if(parsed.records && typeof parsed.records==="object"){
@@ -1238,6 +1291,7 @@ function serializeDBObject(){
   });
   return {
     empresas:db.empresas, funcionarios:db.funcionarios, records:records,
+    lancamentos: normalizeLancamentos(db.lancamentos),
     migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
   };
 }
@@ -1389,14 +1443,14 @@ var cloud = {
   statusText:"Abrindo...", statusKind:"busy",
   pending:false, syncing:false, syncStartedAt:0,
   syncTimer:null,
-  unsubCaixas:null, unsubCadastros:null,
+  unsubCaixas:null, unsubCadastros:null, unsubLancamentos:null,
   v34Active:false, /* logado e migração conferida: a nuvem manda */
   loginEmail:"", loginError:"", loginInfo:"", loginBusy:false,
   clientId:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,9)
 };
 var cloudMeta = {
   uid:"", migradoV34:false,
-  syncedCaixas:{}, syncedCadastrosHash:"",
+  syncedCaixas:{}, syncedCadastrosHash:"", syncedLancamentos:{},
   pendente:false, saiu:false
 };
 function cloudMetaLoad(){
@@ -1412,6 +1466,8 @@ function cloudMetaLoad(){
             ? parsed.syncedCaixas : {},
           syncedCadastrosHash:typeof parsed.syncedCadastrosHash==="string"
             ? parsed.syncedCadastrosHash : "",
+          syncedLancamentos:(parsed.syncedLancamentos&&typeof parsed.syncedLancamentos==="object")
+            ? parsed.syncedLancamentos : {},
           pendente:parsed.pendente===true,
           saiu:parsed.saiu===true
         };
@@ -1441,6 +1497,10 @@ function cadastrosDadosString(){
   });
 }
 function cadastrosHash(){ return hashString(cadastrosDadosString()); }
+function lancamentoDadosString(entry){
+  return JSON.stringify(normalizeLancamento(entry));
+}
+function lancamentoHash(entry){ return hashString(lancamentoDadosString(entry)); }
 function cloudSetStatus(text,kind){
   cloud.statusText=text;
   cloud.statusKind=kind||"";
@@ -1455,6 +1515,7 @@ function cloudUserDoc(){
   return cloud.firestore.collection("usuarios").doc(cloud.user.uid);
 }
 function cloudCaixasCol(){ return cloudUserDoc().collection("caixas"); }
+function cloudLancamentosCol(){ return cloudUserDoc().collection("lancamentos"); }
 function cloudCadastrosRef(){ return cloudUserDoc().collection("cadastros").doc("geral"); }
 function cloudOldDocRef(){ return cloudUserDoc().collection("banco").doc("principal"); }
 /* Chamado por TODA gravação neste aparelho (saveDB). Na v34 não sobe
@@ -1478,21 +1539,28 @@ function cloudOnLocalSave(){
    ela que faz o "salvei sem internet" subir sozinho ao reconectar,
    mesmo se a página tiver sido fechada no meio. */
 function cloudPendingDiff(){
-  var ups=[], dels=[];
+  var ups=[], dels=[], lancUps=[], lancDels=[];
   Object.keys(db.records).forEach(function(key){
     if(cloudMeta.syncedCaixas[key]!==caixaHash(db.records[key])) ups.push(key);
   });
   Object.keys(cloudMeta.syncedCaixas).forEach(function(key){
     if(!db.records[key]) dels.push(key);
   });
+  Object.keys(db.lancamentos||{}).forEach(function(id){
+    if(cloudMeta.syncedLancamentos[id]!==lancamentoHash(db.lancamentos[id])) lancUps.push(id);
+  });
+  Object.keys(cloudMeta.syncedLancamentos).forEach(function(id){
+    if(!db.lancamentos||!db.lancamentos[id]) lancDels.push(id);
+  });
   return {
-    ups:ups, dels:dels,
+    ups:ups, dels:dels, lancUps:lancUps, lancDels:lancDels,
     cadastros: cadastrosHash()!==cloudMeta.syncedCadastrosHash
   };
 }
 function cloudTemPendencia(){
   var d=cloudPendingDiff();
-  return d.ups.length>0||d.dels.length>0||d.cadastros;
+  return d.ups.length>0||d.dels.length>0||d.cadastros||
+    d.lancUps.length>0||d.lancDels.length>0;
 }
 function cloudUpdatePendingAndStatus(){
   if(!cloud.user||!cloud.initialSyncDone) return;
@@ -1529,7 +1597,8 @@ function cloudSyncNow(){
     return Promise.resolve(false);
   }
   var diff=cloudPendingDiff();
-  if(!diff.ups.length&&!diff.dels.length&&!diff.cadastros){
+  if(!diff.ups.length&&!diff.dels.length&&!diff.cadastros&&
+     !diff.lancUps.length&&!diff.lancDels.length){
     cloud.pending=false; cloudMetaSave();
     cloudSetStatus("Salvo na nuvem ✓","ok");
     return Promise.resolve(true);
@@ -1550,7 +1619,7 @@ function cloudSyncNow(){
       empresaId:payload.empresaId||keyEmpresaId(key)||"",
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v34"
+      versaoSistema:"28/12/2026 v35"
     }).then(function(){ cloudMeta.syncedCaixas[key]=h; }));
   });
   diff.dels.forEach(function(key){
@@ -1565,9 +1634,33 @@ function cloudSyncNow(){
       dados:cdados,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v34"
+      versaoSistema:"28/12/2026 v35"
     }).then(function(){ cloudMeta.syncedCadastrosHash=ch; }));
   }
+  /* v35: lançamentos manuais sobem como documentos próprios, um por
+     lançamento, na coleção lancamentos — mesmo esquema dos caixas. */
+  var lancCol=cloudLancamentosCol();
+  diff.lancUps.forEach(function(id){
+    var entry=db.lancamentos[id];
+    if(!entry) return;
+    var dados=lancamentoDadosString(entry);
+    var h=hashString(dados);
+    jobs.push(lancCol.doc(id).set({
+      dados:dados,
+      data:entry.date,
+      funcionarioId:entry.funcionarioId||"",
+      funcionarioNome:entry.funcionarioNome||"",
+      tipo:entry.tipo,
+      atualizadoEmMs:Date.now(),
+      atualizadoPor:cloud.clientId,
+      versaoSistema:"28/12/2026 v35"
+    }).then(function(){ cloudMeta.syncedLancamentos[id]=h; }));
+  });
+  diff.lancDels.forEach(function(id){
+    jobs.push(lancCol.doc(id).delete().then(function(){
+      delete cloudMeta.syncedLancamentos[id];
+    }));
+  });
   return Promise.all(jobs).then(function(){
     cloud.syncing=false;
     cloud.pending=cloudTemPendencia();
@@ -1613,7 +1706,7 @@ function cloudAfterRemoteApply(mexeuNoAberto){
   var active=document.activeElement;
   var digitando=active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName||"");
   var podeRecarregarTela=!state.dirty&&!state.confirm&&!state.moveDate&&
-    !state.deleteGuard&&!digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
+    !state.deleteGuard&&!state.manualForm&&!digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
   if(podeRecarregarTela){
     var y=window.scrollY||0;
     render();
@@ -1697,6 +1790,52 @@ function cloudOnCadastrosSnapshot(snap){
   }
   cloudUpdatePendingAndStatus();
 }
+/* Ouvinte dos lançamentos manuais (v35): mesma comparação de três
+   vias dos caixas. Lançamento manual NÃO mexe no caixa aberto — só
+   alimenta a tela de Faltas e descontos. */
+function cloudOnLancamentosSnapshot(snap){
+  if(!cloud.user) return;
+  var remote={};
+  snap.forEach(function(doc){
+    var d=doc.data()||{};
+    if(typeof d.dados==="string") remote[doc.id]={dados:d.dados,hash:hashString(d.dados)};
+  });
+  var changed=false;
+  var synced=cloudMeta.syncedLancamentos;
+  if(!db.lancamentos) db.lancamentos={};
+  Object.keys(remote).forEach(function(id){
+    var r=remote[id];
+    var localH=db.lancamentos[id]?lancamentoHash(db.lancamentos[id]):null;
+    var synH=synced[id]||null;
+    if(localH===r.hash){
+      if(synH!==r.hash) synced[id]=r.hash;
+      return;
+    }
+    if(localH===synH){
+      try{
+        var entry=normalizeLancamento(JSON.parse(r.dados));
+        if(entry){
+          db.lancamentos[id]=entry;
+          synced[id]=r.hash;
+          changed=true;
+        }
+      }catch(e){}
+    }
+  });
+  Object.keys(synced).forEach(function(id){
+    if(remote[id]) return;
+    var localH=db.lancamentos[id]?lancamentoHash(db.lancamentos[id]):null;
+    if(localH===null){ delete synced[id]; return; }
+    if(localH===synced[id]){
+      delete db.lancamentos[id];
+      delete synced[id];
+      changed=true;
+    }
+  });
+  cloudMetaSave();
+  if(changed) cloudAfterRemoteApply(false);
+  cloudUpdatePendingAndStatus();
+}
 function cloudListenerError(){
   cloudSetStatus(navigator.onLine
     ? "Nuvem indisponível agora — mostrando o último estado conhecido"
@@ -1712,10 +1851,15 @@ function cloudStartListeners(){
     cloud.unsubCadastros=cloudCadastrosRef().onSnapshot(
       cloudOnCadastrosSnapshot, cloudListenerError);
   }
+  if(!cloud.unsubLancamentos){
+    cloud.unsubLancamentos=cloudLancamentosCol().onSnapshot(
+      cloudOnLancamentosSnapshot, cloudListenerError);
+  }
 }
 function cloudStopListeners(){
   if(cloud.unsubCaixas){ try{ cloud.unsubCaixas(); }catch(e){} cloud.unsubCaixas=null; }
   if(cloud.unsubCadastros){ try{ cloud.unsubCadastros(); }catch(e){} cloud.unsubCadastros=null; }
+  if(cloud.unsubLancamentos){ try{ cloud.unsubLancamentos(); }catch(e){} cloud.unsubLancamentos=null; }
 }
 function aposentarBancoLocalAntigo(){
   /* A v34 não usa mais o banco local permanente (STORAGE_KEY): a
@@ -1745,6 +1889,10 @@ function cloudMigrateV34(){
   return Promise.all([col.get(), cloudCadastrosRef().get()]).then(function(res){
     var caixasSnap=res[0], cadSnap=res[1];
     var localDB=(localHadRealData&&!localSoExemplo())?db:null;
+    /* v35: lançamentos manuais que só existem neste aparelho (criados
+       no modo local, antes de entrar) atravessam a migração junto —
+       os ids são únicos, então é só juntar os dois conjuntos. */
+    var lancLocal=normalizeLancamentos(db.lancamentos);
     if(!caixasSnap.empty||cadSnap.exists){
       var remoto={};
       caixasSnap.forEach(function(doc){
@@ -1785,6 +1933,9 @@ function cloudMigrateV34(){
       }
       novoDB.records=remoto;
       extras.forEach(function(key){ novoDB.records[key]=localDB.records[key]; });
+      Object.keys(lancLocal).forEach(function(id){
+        novoDB.lancamentos[id]=lancLocal[id];
+      });
       db=novoDB;
       cloudMeta.syncedCaixas={};
       caixasSnap.forEach(function(doc){
@@ -1825,6 +1976,9 @@ function cloudMigrateV34(){
         fonte=dbFromParsed({empresas:db.empresas, funcionarios:db.funcionarios, records:{}});
         fonteNome="novo";
       }
+      Object.keys(lancLocal).forEach(function(id){
+        fonte.lancamentos[id]=lancLocal[id];
+      });
       db=fonte;
       /* Cadastros primeiro, caixas depois: se cair no meio, a próxima
          abertura completa pelo caminho "já migrado" sem perder nada. */
@@ -1833,7 +1987,7 @@ function cloudMigrateV34(){
         dados:cdados,
         atualizadoEmMs:Date.now(),
         atualizadoPor:cloud.clientId,
-        versaoSistema:"28/12/2026 v34",
+        versaoSistema:"28/12/2026 v35",
         migradoDe:fonteNome
       }).then(function(){
         cloudMeta.syncedCadastrosHash=hashString(cdados);
@@ -1848,7 +2002,7 @@ function cloudMigrateV34(){
               empresaId:db.records[key].empresaId||keyEmpresaId(key)||"",
               atualizadoEmMs:Date.now(),
               atualizadoPor:cloud.clientId,
-              versaoSistema:"28/12/2026 v34",
+              versaoSistema:"28/12/2026 v35",
               migradoDe:fonteNome
             }).then(function(){
               cloudMeta.syncedCaixas[key]=hashString(dados);
@@ -1885,6 +2039,7 @@ function cloudStartV34(){
        da conta anterior, não valem para esta. */
     cloudMeta.syncedCaixas={};
     cloudMeta.syncedCadastrosHash="";
+    cloudMeta.syncedLancamentos={};
     cloudMeta.migradoV34=false;
   }
   cloudMeta.uid=cloud.user.uid;
@@ -2173,7 +2328,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v34 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v35 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2191,7 +2346,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v34"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v35"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2210,6 +2365,7 @@ var state = {
   deleteGuard:null,       /* {key, error} enquanto o modal Senha para excluir está aberto (v32) */
   faltasFrom:"", faltasTo:"",
   faltasPeriod:{from:null,to:null},
+  manualForm:null,        /* {id,funcionarioId,funcionarioNome,date,tipo,descricao,valor} com o formulário de lançamento manual aberto (v35) */
   expandedEmp:null,
   faltasPrint:null,
   bancoFrom:"", bancoTo:"", bancoEmpresa:"",
@@ -2905,11 +3061,18 @@ function backupStampSP(){
    banco qualquer — o da tela, o retrato antigo da nuvem ou o banco
    local de um aparelho — para o Exportar e para os backups
    automáticos de segurança da migração v34 saírem idênticos. */
-function montarBackupData(empresas,funcionarios,records){
+function montarBackupData(empresas,funcionarios,records,lancamentos){
   var dates=Object.keys(records).sort();
+  var manuais=normalizeLancamentos(lancamentos);
+  var manuaisLista=Object.keys(manuais).map(function(id){
+    return manuais[id];
+  }).sort(function(a,b){
+    if(a.date!==b.date) return a.date<b.date?-1:1;
+    return (a.funcionarioNome||"")<(b.funcionarioNome||"")?-1:1;
+  });
   return {
     app:"caixa-frentista-e-gerencia",
-    versao:"28/12/2026 v34",
+    versao:"28/12/2026 v35",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -2919,7 +3082,10 @@ function montarBackupData(empresas,funcionarios,records){
     }),
     records:dates.map(function(key){
       return {date:keyDate(key),payload:serializePayload(records[key])};
-    })
+    }),
+    /* v35: lançamentos manuais entram no backup como lista. Backup
+       antigo não tem este campo: importa normal, com zero manuais. */
+    lancamentos:manuaisLista
   };
 }
 function baixarBackup(data){
@@ -2953,10 +3119,12 @@ function exportBackup(){
        dentro do arquivo exportado mesmo assim. */
   }
   var dates=Object.keys(db.records).sort();
-  var nomeArquivo=baixarBackup(montarBackupData(db.empresas,db.funcionarios,db.records));
+  var nomeArquivo=baixarBackup(montarBackupData(db.empresas,db.funcionarios,db.records,db.lancamentos));
+  var totalManuais=Object.keys(db.lancamentos||{}).length;
   setMessage("Backup exportado: "+dates.length+" caixa(s)"+
     (dates.length?" ("+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+")":"")+
     ", com empresas e funcionários"+
+    (totalManuais?", e "+totalManuais+" lançamento(s) manual(is) de faltas/descontos":"")+
     (incluiuAberto?". O caixa aberto de "+fmtDateBR(state.currentDate)+
       " foi salvo e entrou no backup":"")+
     ". Arquivo: "+nomeArquivo+". Esse JSON é uma cópia de segurança: no dia a dia "+
@@ -3011,7 +3179,11 @@ function importBackupFile(file){
     }
     var importedRecords=parseBackupRecords(parsed);
     var dates=Object.keys(importedRecords).sort();
-    if(dates.length===0){
+    /* v35: lançamentos manuais do arquivo (backup antigo não tem o
+       campo: importa com zero manuais, sem erro). */
+    var importedLancamentos=normalizeLancamentos(parsed.lancamentos);
+    var totalManuaisImportados=Object.keys(importedLancamentos).length;
+    if(dates.length===0&&totalManuaisImportados===0){
       setMessage("Esse arquivo não tem nenhum caixa dentro, então nada foi "+
         "importado e o banco deste computador continua como estava. "+
         "Escolha o arquivo backup-caixa-....json exportado no outro computador.");
@@ -3042,6 +3214,8 @@ function importBackupFile(file){
         parsed.funcionarios.filter(function(f){
           return f&&typeof f.name==="string"&&f.name.trim();
         }).length:"")+
+      (totalManuaisImportados?"\nLançamentos manuais no arquivo: "+
+        totalManuaisImportados:"")+
       "\n\nAo confirmar, o banco DESTE computador é SUBSTITUÍDO pelo banco "+
       "do arquivo: ficam só os "+dates.length+" caixa(s) acima"+
       (temEmpresas?", com as empresas do arquivo":"")+
@@ -3053,10 +3227,11 @@ function importBackupFile(file){
       function(){
         var bancoAnterior={
           empresas:db.empresas,funcionarios:db.funcionarios,
-          records:db.records,
+          records:db.records,lancamentos:db.lancamentos,
           migracaoV7SemNomesDiaVazio:db.migracaoV7SemNomesDiaVazio
         };
         db.records=importedRecords;
+        db.lancamentos=importedLancamentos;
         if(temEmpresas) db.empresas=normalizeEmpresas(clone(parsed.empresas));
         if(temFuncionarios){
           db.funcionarios=parsed.funcionarios
@@ -3077,6 +3252,7 @@ function importBackupFile(file){
           db.empresas=bancoAnterior.empresas;
           db.funcionarios=bancoAnterior.funcionarios;
           db.records=bancoAnterior.records;
+          db.lancamentos=bancoAnterior.lancamentos;
           db.migracaoV7SemNomesDiaVazio=bancoAnterior.migracaoV7SemNomesDiaVazio;
           state.message="Não consegui gravar o backup importado neste "+
             "navegador, então nada mudou: o banco continua como estava. "+
@@ -3090,21 +3266,34 @@ function importBackupFile(file){
         state.faltasFrom=""; state.faltasTo="";
         state.faltasPeriod={from:null,to:null};
         state.printDay=null;
-        var latest=dates[dates.length-1];
-        state.currentDate=keyDate(latest);
-        state.searchDate=keyDate(latest);
-        state.payload=ensureOneFieldPerEmptySection(
-          normalize(clone(db.records[latest])));
-        state.savedExists=true;
         state.dirty=false;
         state.emp=0;
-        state.mode="banco";
-        state.message="Backup importado com sucesso: "+dates.length+
-          " caixa(s) — "+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+
-          ". O banco deste computador foi substituído pelo do arquivo, "+
-          "sem misturar com o que estava aqui"+
-          (cloud.user?", e está sendo enviado para a nuvem":"")+
-          ". Confira a lista abaixo e toque em Abrir no dia que quiser ver.";
+        if(dates.length){
+          var latest=dates[dates.length-1];
+          state.currentDate=keyDate(latest);
+          state.searchDate=keyDate(latest);
+          state.payload=ensureOneFieldPerEmptySection(
+            normalize(clone(db.records[latest])));
+          state.savedExists=true;
+          state.mode="banco";
+          state.message="Backup importado com sucesso: "+dates.length+
+            " caixa(s) — "+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+
+            (totalManuaisImportados?" e "+totalManuaisImportados+
+              " lançamento(s) manual(is) de faltas/descontos":"")+
+            ". O banco deste computador foi substituído pelo do arquivo, "+
+            "sem misturar com o que estava aqui"+
+            (cloud.user?", e está sendo enviado para a nuvem":"")+
+            ". Confira a lista abaixo e toque em Abrir no dia que quiser ver.";
+        }else{
+          /* Backup só com lançamentos manuais (nenhum caixa): vai
+             direto para a tela de Faltas e descontos conferir. */
+          state.mode="faltas";
+          state.message="Backup importado com sucesso: "+totalManuaisImportados+
+            " lançamento(s) manual(is) de faltas/descontos. O banco deste "+
+            "computador foi substituído pelo do arquivo, sem misturar com "+
+            "o que estava aqui"+
+            (cloud.user?", e está sendo enviado para a nuvem":"")+".";
+        }
         render();
       },
       function(){
@@ -3361,6 +3550,7 @@ function empresaDelete(id){
 }
 
 function tipoDescontoLabel(tipo){
+  if(tipo==="falta") return "Falta";
   return tipo==="quinzena"?"Quinzena":tipo==="outro"?"Outro":"Vale";
 }
 
@@ -3381,7 +3571,7 @@ function faltasReport(from,to){
   function novoFunc(nome){
     return {nome:nome,diasComFalta:0,totalCents:0,detalhe:[],diasSet:{},
       valesCents:0,quinzenasCents:0,outrosCents:0,detalheDespesas:[],
-      totalDescontarCents:0};
+      detalheManuais:[],totalDescontarCents:0};
   }
   function entrada(nome){
     var k=nameKey(nome);
@@ -3423,6 +3613,35 @@ function faltasReport(from,to){
       else e2.valesCents+=vc;
       e2.detalheDespesas.push({date:date,key:key,tipo:tipo,
         descricao:d.descricao||"",valorCents:vc});
+    });
+  });
+  /* Lançamentos manuais (v35): falta/vale/quinzena/outro anotados sem
+     caixa, filtrados pela DATA do lançamento dentro do período. A
+     junção é pela cópia do nome guardada no lançamento, igual às
+     despesas: funcionário desativado continua recebendo a soma. */
+  Object.keys(db.lancamentos||{}).forEach(function(id){
+    var m=db.lancamentos[id];
+    if(!m||!isValidISODate(m.date)) return;
+    if(from&&m.date<from) return;
+    if(to&&m.date>to) return;
+    var nome=m.funcionarioNome||"";
+    if(!nome&&m.funcionarioId){
+      var f=db.funcionarios.filter(function(x){return x.id===m.funcionarioId;})[0];
+      if(f) nome=f.name;
+    }
+    if(!nome) return;
+    var e3=entrada(nome);
+    var vc=cents(m.valor);
+    if(m.tipo==="falta") e3.totalCents+=vc;
+    else if(m.tipo==="quinzena") e3.quinzenasCents+=vc;
+    else if(m.tipo==="outro") e3.outrosCents+=vc;
+    else e3.valesCents+=vc;
+    e3.detalheManuais.push({id:m.id,date:m.date,tipo:m.tipo,
+      descricao:m.descricao||"",valorCents:vc});
+  });
+  order.forEach(function(k){
+    byKey[k].detalheManuais.sort(function(a,b){
+      return a.date<b.date?-1:a.date>b.date?1:0;
     });
   });
   /* funcionários ativos do cadastro sem falta no período também aparecem */
@@ -3831,7 +4050,7 @@ function printFaltasHTML(data){
     '<td style="font-weight:bold">'+esc(fmt(data.totalDescontarCents))+'</td></tr>'+
     '</tbody></table>';
   data.funcionarios.filter(function(f){
-    return f.detalhe.length>0||f.detalheDespesas.length>0;
+    return f.detalhe.length>0||f.detalheDespesas.length>0||f.detalheManuais.length>0;
   }).forEach(function(f){
     html+='<div style="margin-top:14px"><div style="font-weight:bold;font-size:11pt;margin-bottom:4px;text-align:center">'+
       esc(f.nome)+' — detalhe dia a dia</div>';
@@ -3860,6 +4079,23 @@ function printFaltasHTML(data){
       html+='<tr class="p-subtotal"><td class="p-left" colspan="3">Vales + quinzenas + outros de '+esc(f.nome)+'</td>'+
         '<td style="font-weight:bold">'+esc(fmt(f.valesCents+f.quinzenasCents+f.outrosCents))+'</td></tr></tbody></table>';
     }
+    if(f.detalheManuais.length){
+      var totalManuais=0;
+      html+='<table class="p-faltas" style="margin-top:8px">'+
+        '<colgroup><col style="width:14%"><col style="width:14%">'+
+        '<col style="width:44%"><col style="width:28%"></colgroup><tbody>'+
+        '<tr class="p-names"><td class="p-left">DATA</td>'+
+        '<td class="p-left">TIPO</td><td class="p-left">DESCRIÇÃO</td><td>VALOR</td></tr>';
+      f.detalheManuais.forEach(function(d){
+        totalManuais+=d.valorCents;
+        html+='<tr><td class="p-left">'+esc(fmtDateBR(d.date))+'</td>'+
+          '<td class="p-left">'+esc(tipoDescontoLabel(d.tipo))+' (manual)</td>'+
+          '<td class="p-left">'+esc(d.descricao||"")+'</td>'+
+          '<td>'+esc(fmt(d.valorCents))+'</td></tr>';
+      });
+      html+='<tr class="p-subtotal"><td class="p-left" colspan="3">Lançamentos manuais de '+esc(f.nome)+'</td>'+
+        '<td style="font-weight:bold">'+esc(fmt(totalManuais))+'</td></tr></tbody></table>';
+    }
     html+='<div style="font-weight:bold;font-size:11pt;margin-top:6px;text-align:center">'+
       'TOTAL A DESCONTAR de '+esc(f.nome)+': '+esc(fmt(f.totalDescontarCents))+'</div></div>';
   });
@@ -3875,7 +4111,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 28/12/2026 v34");
+  var p=el("p","small dim","Versão 28/12/2026 v35");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -5147,6 +5383,226 @@ function renderFuncionarios(app){
   app.appendChild(main);
 }
 
+/* ---------- lançamentos manuais (v35): formulário e lista ---------- */
+function manualAbrirForm(entry){
+  if(entry){
+    state.manualForm={
+      id:entry.id, funcionarioId:entry.funcionarioId||"",
+      funcionarioNome:entry.funcionarioNome||"",
+      date:entry.date, tipo:entry.tipo,
+      descricao:entry.descricao||"",
+      valor:fmtPlain(cents(entry.valor))
+    };
+  }else{
+    state.manualForm={
+      id:null, funcionarioId:"", funcionarioNome:"",
+      date:todaySP(), tipo:"falta", descricao:"", valor:""
+    };
+  }
+  render();
+}
+function manualSalvar(){
+  var form=state.manualForm;
+  if(!form) return;
+  if(!form.funcionarioId){
+    setMessage("Escolha o funcionário do lançamento manual.");
+    render();
+    return;
+  }
+  if(!isValidISODate(form.date)){
+    setMessage("Escolha a data do lançamento manual.");
+    render();
+    return;
+  }
+  var valor=parseMoney(form.valor);
+  if(valor===undefined||valor===null||valor<=0){
+    setMessage("Escreva o valor do lançamento manual (maior que zero).");
+    render();
+    return;
+  }
+  var f=db.funcionarios.filter(function(x){return x.id===form.funcionarioId;})[0];
+  var nome=f?f.name:(form.funcionarioNome||"");
+  if(!nome){
+    setMessage("Escolha o funcionário do lançamento manual.");
+    render();
+    return;
+  }
+  var entry=normalizeLancamento({
+    id:form.id||("m"+Date.now().toString(36)+Math.random().toString(36).slice(2,9)),
+    funcionarioId:form.funcionarioId,
+    funcionarioNome:nome,
+    date:form.date,
+    tipo:form.tipo,
+    descricao:String(form.descricao||"").trim(),
+    valor:valor
+  });
+  if(!entry){ setMessage("Não consegui salvar o lançamento manual."); render(); return; }
+  if(!db.lancamentos) db.lancamentos={};
+  db.lancamentos[entry.id]=entry;
+  state.manualForm=null;
+  if(saveDB()){
+    setMessage("Lançamento manual "+(form.id?"atualizado":"salvo")+": "+
+      entry.funcionarioNome+" · "+tipoDescontoLabel(entry.tipo)+" · "+
+      fmtDateBR(entry.date)+" · "+fmt(cents(entry.valor))+
+      ". Ele já entrou na soma de descontos aqui embaixo.");
+  }else{
+    setMessage("Não consegui gravar o lançamento manual neste navegador.");
+  }
+  render();
+}
+function manualExcluir(entry){
+  askConfirm("Excluir lançamento manual?",
+    fmtDateBR(entry.date)+" · "+entry.funcionarioNome+" · "+
+    tipoDescontoLabel(entry.tipo)+" · "+fmt(cents(entry.valor))+
+    (entry.descricao?"\n"+entry.descricao:"")+
+    "\n\nExcluir este lançamento manual? Ele sai da soma de descontos "+
+    "do funcionário. (Não pede a senha da gerência: a senha é só para "+
+    "excluir caixa.)",
+    function(){
+      delete db.lancamentos[entry.id];
+      if(state.manualForm&&state.manualForm.id===entry.id) state.manualForm=null;
+      saveDB();
+      setMessage("Lançamento manual excluído: "+entry.funcionarioNome+" · "+
+        tipoDescontoLabel(entry.tipo)+" · "+fmt(cents(entry.valor))+".");
+      render();
+    },
+    null,"Sim, excluir");
+}
+function renderManuaisCard(){
+  var card=el("section","card");
+  var head=el("div","sec-head");
+  head.appendChild(el("h2","","Lançamentos manuais"));
+  card.appendChild(head);
+  card.appendChild(el("p","small dim",
+    "Faltas e vales de antes do sistema (ou de fora dele): anote aqui, "+
+    "escolhendo o funcionário da lista. Eles somam junto no total a "+
+    "descontar do funcionário, pela data, e aparecem marcados como "+
+    "manual no detalhe e na impressão."));
+  var form=state.manualForm;
+  if(!form){
+    card.appendChild(btn("btn-primary","＋ Adicionar lançamento manual",function(){
+      manualAbrirForm(null);
+    },"Adicionar lançamento manual de falta ou desconto"));
+  }else{
+    var formBox=el("div");
+    formBox.style.display="grid";
+    formBox.style.gap="8px";
+    formBox.style.marginTop="4px";
+    var funcLabel=el("label","field");
+    funcLabel.appendChild(document.createTextNode("Funcionário"));
+    var funcSelect=el("select","input left");
+    funcSelect.setAttribute("aria-label","Funcionário do lançamento manual");
+    var noneOpt=el("option","","— Escolha o funcionário —");
+    noneOpt.value="";
+    if(!form.funcionarioId) noneOpt.selected=true;
+    funcSelect.appendChild(noneOpt);
+    var atualNaLista=false;
+    db.funcionarios.forEach(function(f){
+      if(!f.active) return;
+      var opt=el("option","",f.name);
+      opt.value=f.id;
+      if(form.funcionarioId===f.id){ opt.selected=true; atualNaLista=true; }
+      funcSelect.appendChild(opt);
+    });
+    if(form.funcionarioId&&!atualNaLista){
+      var optOld=el("option","",(form.funcionarioNome||"Funcionário")+" (fora do cadastro ativo)");
+      optOld.value=form.funcionarioId;
+      optOld.selected=true;
+      funcSelect.appendChild(optOld);
+    }
+    funcSelect.addEventListener("change",function(){
+      form.funcionarioId=funcSelect.value||"";
+      var f=db.funcionarios.filter(function(x){return x.id===form.funcionarioId;})[0];
+      form.funcionarioNome=f?f.name:form.funcionarioNome;
+    });
+    funcLabel.appendChild(funcSelect);
+    formBox.appendChild(funcLabel);
+    var row1=el("div","row");
+    var dateLabel=el("label","field grow");
+    dateLabel.appendChild(document.createTextNode("Data"));
+    var dateInput=el("input","input left");
+    dateInput.type="date";
+    dateInput.value=form.date;
+    dateInput.setAttribute("aria-label","Data do lançamento manual");
+    dateInput.addEventListener("change",function(){ form.date=dateInput.value; });
+    dateLabel.appendChild(dateInput);
+    row1.appendChild(dateLabel);
+    var tipoLabel=el("label","field grow");
+    tipoLabel.appendChild(document.createTextNode("Tipo"));
+    var tipoSelect=el("select","input left");
+    tipoSelect.setAttribute("aria-label","Tipo do lançamento manual");
+    [["falta","Falta"],["vale","Vale"],["quinzena","Quinzena"],["outro","Outro"]].forEach(function(par){
+      var opt=el("option","",par[1]);
+      opt.value=par[0];
+      if(form.tipo===par[0]) opt.selected=true;
+      tipoSelect.appendChild(opt);
+    });
+    tipoSelect.addEventListener("change",function(){ form.tipo=tipoSelect.value; });
+    tipoLabel.appendChild(tipoSelect);
+    row1.appendChild(tipoLabel);
+    formBox.appendChild(row1);
+    var descLabel=el("label","field");
+    descLabel.appendChild(document.createTextNode("Descrição"));
+    var descInput=el("input","input left");
+    descInput.type="text";
+    descInput.placeholder="Ex.: falta do dia 03/12, antes do sistema";
+    descInput.value=form.descricao;
+    descInput.setAttribute("aria-label","Descrição do lançamento manual");
+    descInput.addEventListener("input",function(){ form.descricao=descInput.value; });
+    descLabel.appendChild(descInput);
+    formBox.appendChild(descLabel);
+    var valorLabel=el("label","field");
+    valorLabel.appendChild(document.createTextNode("Valor (R$)"));
+    var valorInput=el("input","input left");
+    valorInput.type="text";
+    valorInput.inputMode="decimal";
+    valorInput.placeholder="0,00";
+    valorInput.value=form.valor;
+    valorInput.setAttribute("aria-label","Valor do lançamento manual");
+    valorInput.addEventListener("input",function(){ form.valor=valorInput.value; });
+    valorLabel.appendChild(valorInput);
+    formBox.appendChild(valorLabel);
+    var btnRow=el("div","row");
+    btnRow.appendChild(btn("btn-primary grow",form.id?"Salvar alterações":"Salvar lançamento",function(){
+      manualSalvar();
+    }));
+    btnRow.appendChild(btn("btn","Cancelar",function(){
+      state.manualForm=null;
+      render();
+    }));
+    formBox.appendChild(btnRow);
+    card.appendChild(formBox);
+  }
+  var lista=lancamentosOrdenados();
+  if(lista.length){
+    var listBox=el("div");
+    listBox.style.display="grid";
+    listBox.style.gap="6px";
+    listBox.style.marginTop="10px";
+    lista.forEach(function(entry){
+      var li=el("div","row-center");
+      var dateSpan=el("span","",fmtDateBR(entry.date));
+      dateSpan.style.fontWeight="600";
+      li.appendChild(dateSpan);
+      li.appendChild(el("span","",entry.funcionarioNome));
+      li.appendChild(el("span","",tipoDescontoLabel(entry.tipo)));
+      if(entry.descricao) li.appendChild(el("span","dim",entry.descricao));
+      li.appendChild(el("span","",fmt(cents(entry.valor))));
+      var editBtn=btn("btn btn-small","Editar",function(){
+        manualAbrirForm(entry);
+      },"Editar lançamento manual de "+entry.funcionarioNome+" de "+fmtDateBR(entry.date));
+      editBtn.style.marginLeft="auto";
+      li.appendChild(editBtn);
+      li.appendChild(btn("btn btn-small","Excluir",function(){
+        manualExcluir(entry);
+      },"Excluir lançamento manual de "+entry.funcionarioNome+" de "+fmtDateBR(entry.date)));
+      listBox.appendChild(li);
+    });
+    card.appendChild(listBox);
+  }
+  return card;
+}
+
 function renderFaltas(app){
   var data=faltasReport(state.faltasPeriod.from,state.faltasPeriod.to);
   var main=el("main","wrap-narrow grid no-print");
@@ -5216,6 +5672,8 @@ function renderFaltas(app){
     data.daysConsidered+" dia(s) salvos considerados.";
   main.appendChild(periodLine);
 
+  main.appendChild(renderManuaisCard());
+
   var tableWrap=el("div","card");
   tableWrap.style.padding="0";
   tableWrap.style.overflow="hidden";
@@ -5267,7 +5725,7 @@ function renderFaltas(app){
       var detailTd=el("td");
       detailTd.colSpan=7;
       detailTd.style.background="var(--surface2)";
-      if(f.detalhe.length===0&&f.detalheDespesas.length===0){
+      if(f.detalhe.length===0&&f.detalheDespesas.length===0&&f.detalheManuais.length===0){
         detailTd.appendChild(el("p","small dim",f.nome+" não teve falta nem desconto (vale/quinzena) no período."));
       }else{
         var resumo=el("p","small");
@@ -5328,6 +5786,28 @@ function renderFaltas(app){
             ul2.appendChild(li);
           });
           detailTd.appendChild(ul2);
+        }
+        if(f.detalheManuais.length){
+          var manTitle=el("p","small dim","Lançamentos manuais:");
+          if(f.detalhe.length||f.detalheDespesas.length) manTitle.style.marginTop="10px";
+          detailTd.appendChild(manTitle);
+          var ul3=el("ul");
+          ul3.style.listStyle="none";
+          ul3.style.margin="0";
+          ul3.style.padding="0";
+          ul3.style.display="grid";
+          ul3.style.gap="6px";
+          f.detalheManuais.forEach(function(d){
+            var li=el("li","row-center");
+            var dateSpan=el("span","",fmtDateBR(d.date));
+            dateSpan.style.fontWeight="600";
+            li.appendChild(dateSpan);
+            li.appendChild(el("span","",tipoDescontoLabel(d.tipo)+" (manual)"));
+            if(d.descricao) li.appendChild(el("span","dim",d.descricao));
+            li.appendChild(el("span","",fmt(d.valorCents)));
+            ul3.appendChild(li);
+          });
+          detailTd.appendChild(ul3);
         }
       }
       detailTr.appendChild(detailTd);
