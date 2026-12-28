@@ -687,7 +687,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v35)
+   Caixa Frentista e Gerência — arquivo HTML único (v36)
    Banco de dados: Firebase (projeto caixa-fenix). A nuvem é a
    única casa dos caixas: cada caixa é um documento próprio em
    usuarios/{uid}/caixas/{data|empresa} e os cadastros ficam em
@@ -1619,7 +1619,7 @@ function cloudSyncNow(){
       empresaId:payload.empresaId||keyEmpresaId(key)||"",
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v35"
+      versaoSistema:"28/12/2026 v36"
     }).then(function(){ cloudMeta.syncedCaixas[key]=h; }));
   });
   diff.dels.forEach(function(key){
@@ -1634,7 +1634,7 @@ function cloudSyncNow(){
       dados:cdados,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v35"
+      versaoSistema:"28/12/2026 v36"
     }).then(function(){ cloudMeta.syncedCadastrosHash=ch; }));
   }
   /* v35: lançamentos manuais sobem como documentos próprios, um por
@@ -1653,7 +1653,7 @@ function cloudSyncNow(){
       tipo:entry.tipo,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v35"
+      versaoSistema:"28/12/2026 v36"
     }).then(function(){ cloudMeta.syncedLancamentos[id]=h; }));
   });
   diff.lancDels.forEach(function(id){
@@ -1987,7 +1987,7 @@ function cloudMigrateV34(){
         dados:cdados,
         atualizadoEmMs:Date.now(),
         atualizadoPor:cloud.clientId,
-        versaoSistema:"28/12/2026 v35",
+        versaoSistema:"28/12/2026 v36",
         migradoDe:fonteNome
       }).then(function(){
         cloudMeta.syncedCadastrosHash=hashString(cdados);
@@ -2002,7 +2002,7 @@ function cloudMigrateV34(){
               empresaId:db.records[key].empresaId||keyEmpresaId(key)||"",
               atualizadoEmMs:Date.now(),
               atualizadoPor:cloud.clientId,
-              versaoSistema:"28/12/2026 v35",
+              versaoSistema:"28/12/2026 v36",
               migradoDe:fonteNome
             }).then(function(){
               cloudMeta.syncedCaixas[key]=hashString(dados);
@@ -2328,7 +2328,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v35 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v36 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2346,7 +2346,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v35"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v36"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -3072,7 +3072,7 @@ function montarBackupData(empresas,funcionarios,records,lancamentos){
   });
   return {
     app:"caixa-frentista-e-gerencia",
-    versao:"28/12/2026 v35",
+    versao:"28/12/2026 v36",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -4111,7 +4111,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 28/12/2026 v35");
+  var p=el("p","small dim","Versão 28/12/2026 v36");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -5579,6 +5579,21 @@ function renderManuaisCard(){
     listBox.style.display="grid";
     listBox.style.gap="6px";
     listBox.style.marginTop="10px";
+    /* v36: caixa com rolagem própria — a lista de manuais cresceu e
+       empurrava a página inteira pra baixo. Altura da linha medida no
+       CSS: o botão pequeno tem min-height de 2.25rem (36px) e o respiro
+       entre linhas é 6px → 6 linhas = 6×36 + 5×6 = 246px; + 12px do
+       padding da caixa + 6px de folga = 264px. Aparecem 6 lançamentos
+       inteiros e um pedacinho do próximo; o resto rola aqui dentro.
+       Com 6 ou menos, a caixa fica só do tamanho da lista (max-height
+       não força altura). A impressão NÃO usa esta caixa: continua
+       listando todos os manuais, sem corte. */
+    listBox.style.maxHeight="264px";
+    listBox.style.overflowY="auto";
+    listBox.style.border="1px solid var(--border)";
+    listBox.style.borderRadius="8px";
+    listBox.style.padding="6px";
+    listBox.style.scrollBehavior="smooth";
     lista.forEach(function(entry){
       var li=el("div","row-center");
       var dateSpan=el("span","",fmtDateBR(entry.date));
