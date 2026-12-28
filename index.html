@@ -236,7 +236,7 @@
   .modal .actions .btn,.modal .actions .btn-primary{min-height:48px;font-size:16px}
   .hidden{display:none !important}
 
-  /* ---------- nuvem (Firebase): login, sincronização, conflito ---------- */
+  /* ---------- nuvem (Firebase): login e sincronização em tempo real ---------- */
   .sync-bar{
     display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
     max-width:1024px;margin:10px auto 0;padding:7px 12px;width:calc(100% - 24px);
@@ -687,16 +687,21 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v33)
-   Banco de dados: Firebase (projeto caixa-fenix), documento
-   usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
-   sincronizar entre computadores pelo link. O localStorage guarda uma
-   cópia neste aparelho, para continuar trabalhando sem internet e
-   enviar para a nuvem quando a internet voltar. Login por e-mail e
-   senha; as regras do Firestore só deixam o dono ler/escrever.
+   Caixa Frentista e Gerência — arquivo HTML único (v34)
+   Banco de dados: Firebase (projeto caixa-fenix). A nuvem é a
+   única casa dos caixas: cada caixa é um documento próprio em
+   usuarios/{uid}/caixas/{data|empresa} e os cadastros ficam em
+   usuarios/{uid}/cadastros/geral, com ouvintes em tempo real
+   (salvou num computador, aparece nos outros sem recarregar).
+   Neste aparelho ficam só um cache do último estado conhecido,
+   o rascunho do caixa aberto e os hashes de sincronização.
+   Login por e-mail e senha; as regras do Firestore só deixam
+   o dono ler/escrever o que está embaixo do próprio uid.
    ============================================================ */
 var STORAGE_KEY = "caixa-frentista-e-gerencia-html-v1";
 var CLOUD_META_KEY = "caixa-frentista-e-gerencia-nuvem-v1";
+var CACHE_KEY = "caixa-frentista-e-gerencia-cache-v34";
+var DRAFT_KEY = "caixa-frentista-e-gerencia-rascunho-v34";
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyAew-vaSYf3vl-6hz55qhQjq4iPAOFqwyg",
   authDomain: "caixa-fenix.firebaseapp.com",
@@ -1236,16 +1241,28 @@ function serializeDBObject(){
     migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
   };
 }
+/* De onde veio o banco carregado neste aparelho:
+   "storage" = banco local das versões até a v33 (STORAGE_KEY);
+   "cache" = cache do último estado conhecido da nuvem (v34);
+   "seed" = nada guardado, banco de fábrica. */
+var localSource = "seed";
 function loadDB(){
   cloudSuppressSaveHook = true;
   try{
     var raw = window.localStorage.getItem(STORAGE_KEY);
+    var fromCache = false;
+    if(!raw){
+      raw = window.localStorage.getItem(CACHE_KEY);
+      fromCache = !!raw;
+    }
     if(!raw){
       localHadRealData = false;
+      localSource = "seed";
       db = seedDB();
       saveDB();
       return;
     }
+    localSource = fromCache ? "cache" : "storage";
     localHadRealData = true;
     db = dbFromParsed(JSON.parse(raw));
     /* Migração ÚNICA da v7: na primeira abertura desta versão, todo dia
@@ -1255,7 +1272,7 @@ function loadDB(){
        quiser. Dia com qualquer valor lançado fica intacto (ex.: 10/12).
        Depois desta vez, dia vazio com funcionários adicionados de
        propósito e salvo continua com os nomes: não migra de novo. */
-    if(!db.migracaoV7SemNomesDiaVazio){
+    if(!fromCache&&!db.migracaoV7SemNomesDiaVazio){
       migratedEmptyDaysV7=[];
       Object.keys(db.records).sort().forEach(function(date){
         if(stripEmployeesFromEmptyDay(db.records[date])){
@@ -1273,7 +1290,14 @@ function loadDB(){
 }
 function saveDB(){
   try{
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeDBObject()));
+    if(cloud.v34Active){
+      /* v34: neste aparelho fica só o CACHE do último estado
+         conhecido (a verdade é a nuvem); o envio é por diferença,
+         caixa a caixa, no motor de sincronização. */
+      window.localStorage.setItem(CACHE_KEY, JSON.stringify(serializeDBObject()));
+    }else{
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeDBObject()));
+    }
   }catch(e){
     return false;
   }
@@ -1283,31 +1307,98 @@ function saveDB(){
   if(!cloudSuppressSaveHook) cloudOnLocalSave();
   return true;
 }
+/* ---------- rascunho temporário do caixa aberto (v34) ----------
+   Se ele está lançando um caixa e a página fecha/recarrega (ou a
+   internet cai), o que já foi digitado NÃO se perde: o rascunho do
+   dia aberto fica guardado neste aparelho e volta na abertura. */
+function draftSave(){
+  try{
+    if(state.dirty&&isValidISODate(state.currentDate)){
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        date: state.currentDate,
+        key: currentKey(),
+        payload: serializePayload(state.payload)
+      }));
+    }
+  }catch(e){}
+}
+function draftClear(){
+  try{ window.localStorage.removeItem(DRAFT_KEY); }catch(e){}
+}
+function draftRead(){
+  try{
+    var raw = window.localStorage.getItem(DRAFT_KEY);
+    if(!raw) return null;
+    var d = JSON.parse(raw);
+    if(d&&isValidISODate(d.date)&&d.payload&&typeof d.payload==="object") return d;
+  }catch(e){}
+  return null;
+}
+/* O banco local é SÓ o exemplo de fábrica (1 caixa de demonstração
+   que a primeira abertura grava sozinha)? Nesse caso ele não é dado
+   de verdade: não migra, não sobe e não conta como divergência. */
+function localSoExemplo(){
+  var keys = Object.keys(db.records);
+  if(keys.length!==1) return false;
+  var seed = seedDB();
+  var seedKeys = Object.keys(seed.records);
+  if(seedKeys.length!==1||keys[0]!==seedKeys[0]) return false;
+  return hashString(JSON.stringify(serializePayload(db.records[keys[0]])))===
+    hashString(JSON.stringify(serializePayload(seed.records[seedKeys[0]])));
+}
 function savedDates(){
   return Object.keys(db.records).sort().reverse();
 }
 
 /* ============================================================
-   Nuvem (Firebase) — login + sincronização entre computadores
-   O banco inteiro (caixas, funcionários, empresas) fica num único
-   documento usuarios/{uid}/banco/principal, no campo "dados" como
-   texto JSON (o Firestore não aceita lista dentro de lista, e as
-   grades do caixa são assim), com carimbo de atualização.
-   Neste aparelho continua uma cópia no localStorage: sem internet
-   dá para trabalhar igual, e ao voltar a internet sincroniza.
+   Nuvem (Firebase) — login + tempo real (v34)
+   A nuvem é a ÚNICA casa dos caixas:
+   - cada caixa é um documento próprio em
+     usuarios/{uid}/caixas/{AAAA-MM-DD|empresaId}, com o conteúdo do
+     caixa em JSON no campo "dados" (o Firestore não aceita lista
+     dentro de lista, e as grades do caixa são assim);
+   - empresas e funcionários ficam em usuarios/{uid}/cadastros/geral,
+     também em JSON no campo "dados";
+   - ouvintes (onSnapshot) trazem na hora o que foi salvo, alterado
+     ou excluído em outro computador, sem recarregar a página.
+   Salvou o MESMO caixa nos dois lados: vale o último salvamento
+   (combinado com o Fabrício) — por isso NÃO existe mais a tela
+   "Quais caixas manter?": não há duas cópias brigando.
+   Neste aparelho ficam só três coisas pequenas:
+   - um CACHE do último estado conhecido da nuvem (abre na hora e
+     mostra a lista mesmo sem internet; é sempre substituído pelo
+     que a nuvem mandar, nunca é fonte da verdade);
+   - o RASCUNHO do caixa aberto com edição não salva;
+   - os hashes do que a nuvem já tem (meta), para saber o que falta
+     subir quando a internet volta.
+   O documento antigo usuarios/{uid}/banco/principal (o retrato
+   único das versões até a v33) NÃO é apagado: fica como reserva.
+   Na primeira abertura da v34, ele é convertido para os documentos
+   novos (a nuvem é a verdade), depois de exportar automaticamente
+   um backup JSON do estado encontrado.
+   Sem login/internet (ex.: o HTML baixado de reserva), o sistema
+   trabalha local neste aparelho como sempre trabalhou; essa cópia
+   local é reserva e não briga com a nuvem depois: ao entrar, a
+   nuvem manda, caixas que só existiam aqui entram na nuvem e um
+   backup do que estava aqui é exportado antes, por segurança.
    ============================================================ */
 var cloud = {
   available:false, auth:null, firestore:null,
-  user:null, checking:true, screen:null, /* null | carregando | login | conflito */
+  user:null, checking:true, screen:null, /* null | carregando | login */
   offlineLocal:false, initialSyncDone:false,
   statusText:"Abrindo...", statusKind:"busy",
-  pending:false, uploading:false, uploadTimer:null,
-  unsubscribe:null, conflict:null, conflictFromRemote:false,
+  pending:false, syncing:false, syncStartedAt:0,
+  syncTimer:null,
+  unsubCaixas:null, unsubCadastros:null,
+  v34Active:false, /* logado e migração conferida: a nuvem manda */
   loginEmail:"", loginError:"", loginInfo:"", loginBusy:false,
-  lastSyncedHash:"",
   clientId:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,9)
 };
-var cloudMeta = {uid:"", lastSyncedHash:"", pendente:false, saiu:false};
+var cloudMeta = {
+  uid:"", migradoV34:false,
+  syncedCaixas:{}, syncedCadastrosHash:"",
+  pendente:false, saiu:false
+};
 function cloudMetaLoad(){
   try{
     var raw=window.localStorage.getItem(CLOUD_META_KEY);
@@ -1316,7 +1407,11 @@ function cloudMetaLoad(){
       if(parsed&&typeof parsed==="object"){
         cloudMeta={
           uid:typeof parsed.uid==="string"?parsed.uid:"",
-          lastSyncedHash:typeof parsed.lastSyncedHash==="string"?parsed.lastSyncedHash:"",
+          migradoV34:parsed.migradoV34===true,
+          syncedCaixas:(parsed.syncedCaixas&&typeof parsed.syncedCaixas==="object")
+            ? parsed.syncedCaixas : {},
+          syncedCadastrosHash:typeof parsed.syncedCadastrosHash==="string"
+            ? parsed.syncedCadastrosHash : "",
           pendente:parsed.pendente===true,
           saiu:parsed.saiu===true
         };
@@ -1324,14 +1419,11 @@ function cloudMetaLoad(){
     }
   }catch(e){}
   cloud.pending=cloudMeta.pendente;
-  cloud.lastSyncedHash=cloudMeta.lastSyncedHash;
 }
 function cloudMetaSave(){
-  cloudMeta.lastSyncedHash=cloud.lastSyncedHash;
   cloudMeta.pendente=cloud.pending;
   try{ window.localStorage.setItem(CLOUD_META_KEY,JSON.stringify(cloudMeta)); }catch(e){}
 }
-function dbCanonicalString(){ return JSON.stringify(serializeDBObject()); }
 function hashString(str){
   var h1=0x811c9dc5, h2=0x01000193;
   for(var i=0;i<str.length;i++){
@@ -1340,7 +1432,15 @@ function hashString(str){
   }
   return (h1>>>0).toString(36)+"-"+(h2>>>0).toString(36)+"-"+str.length;
 }
-function dbHash(){ return hashString(dbCanonicalString()); }
+function caixaDadosString(payload){ return JSON.stringify(serializePayload(payload)); }
+function caixaHash(payload){ return hashString(caixaDadosString(payload)); }
+function cadastrosDadosString(){
+  return JSON.stringify({
+    empresas:db.empresas, funcionarios:db.funcionarios,
+    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
+  });
+}
+function cadastrosHash(){ return hashString(cadastrosDadosString()); }
 function cloudSetStatus(text,kind){
   cloud.statusText=text;
   cloud.statusKind=kind||"";
@@ -1351,128 +1451,169 @@ function cloudSetStatus(text,kind){
     if(label) label.textContent=text;
   }
 }
-function cloudDocRef(){
-  return cloud.firestore.collection("usuarios").doc(cloud.user.uid)
-    .collection("banco").doc("principal");
+function cloudUserDoc(){
+  return cloud.firestore.collection("usuarios").doc(cloud.user.uid);
 }
+function cloudCaixasCol(){ return cloudUserDoc().collection("caixas"); }
+function cloudCadastrosRef(){ return cloudUserDoc().collection("cadastros").doc("geral"); }
+function cloudOldDocRef(){ return cloudUserDoc().collection("banco").doc("principal"); }
+/* Chamado por TODA gravação neste aparelho (saveDB). Na v34 não sobe
+   mais o banco inteiro: marca pendente e agenda o envio por
+   diferença (só os caixas e cadastros que mudaram). */
 function cloudOnLocalSave(){
   localEditedBeforeSync=true;
-  if(cloud.user){
+  if(cloud.user&&cloud.v34Active){
     cloud.pending=true;
     cloudMetaSave();
-    if(cloud.initialSyncDone) cloudScheduleUpload();
+    if(cloud.initialSyncDone) cloudScheduleSync();
     else cloudSetStatus(navigator.onLine
       ? "Salvando na nuvem..."
-      : "Sem internet — salvo neste aparelho","off");
+      : "Sem internet — salvo neste aparelho", navigator.onLine?"busy":"off");
   }else if(!cloud.available||!navigator.onLine){
     cloudSetStatus("Sem internet — salvo neste aparelho","off");
   }
 }
-function cloudScheduleUpload(){
+/* Diferença entre o que está neste aparelho e o que a nuvem já tem
+   (pelos hashes guardados na meta). É esta diferença que sobe — e é
+   ela que faz o "salvei sem internet" subir sozinho ao reconectar,
+   mesmo se a página tiver sido fechada no meio. */
+function cloudPendingDiff(){
+  var ups=[], dels=[];
+  Object.keys(db.records).forEach(function(key){
+    if(cloudMeta.syncedCaixas[key]!==caixaHash(db.records[key])) ups.push(key);
+  });
+  Object.keys(cloudMeta.syncedCaixas).forEach(function(key){
+    if(!db.records[key]) dels.push(key);
+  });
+  return {
+    ups:ups, dels:dels,
+    cadastros: cadastrosHash()!==cloudMeta.syncedCadastrosHash
+  };
+}
+function cloudTemPendencia(){
+  var d=cloudPendingDiff();
+  return d.ups.length>0||d.dels.length>0||d.cadastros;
+}
+function cloudUpdatePendingAndStatus(){
+  if(!cloud.user||!cloud.initialSyncDone) return;
+  cloud.pending=cloudTemPendencia();
+  cloudMetaSave();
+  if(!cloud.pending) cloudSetStatus("Salvo na nuvem ✓","ok");
+  else if(!navigator.onLine) cloudSetStatus("Sem internet — salvo neste aparelho","off");
+}
+function cloudScheduleSync(){
   if(!navigator.onLine){
     cloudSetStatus("Sem internet — salvo neste aparelho","off");
     return;
   }
   cloudSetStatus("Salvando na nuvem...","busy");
-  if(cloud.uploadTimer) clearTimeout(cloud.uploadTimer);
-  cloud.uploadTimer=setTimeout(function(){ cloudUploadNow(); },800);
+  if(cloud.syncTimer) clearTimeout(cloud.syncTimer);
+  cloud.syncTimer=setTimeout(function(){ cloudSyncNow(); },800);
 }
-/* Envia o banco deste aparelho para a nuvem. Antes de sobrescrever,
-   confere se outro computador mexeu na nuvem desde a última
-   sincronização: se os dois lados mudaram, não sobrescreve nada e
-   pede para escolher qual manter. */
-function cloudUploadNow(){
-  if(!cloud.user||!cloud.firestore) return Promise.resolve(false);
-  if(cloud.uploading){ cloudScheduleUpload(); return Promise.resolve(false); }
+/* Envia para a nuvem só o que mudou: caixa novo/alterado vira
+   documento, caixa excluído apaga o documento, cadastro alterado
+   atualiza o documento de cadastros. Idempotente: se cair no meio,
+   a próxima rodada manda o que faltou. */
+function cloudSyncNow(){
+  if(!cloud.user||!cloud.firestore||!cloud.v34Active||!cloud.initialSyncDone){
+    return Promise.resolve(false);
+  }
+  if(cloud.syncing){
+    /* Um envio travado (internet caiu no meio) não prende os próximos. */
+    if(Date.now()-cloud.syncStartedAt<20000){ cloudScheduleSync(); return Promise.resolve(false); }
+    cloud.syncing=false;
+  }
   if(!navigator.onLine){
     cloud.pending=true; cloudMetaSave();
     cloudSetStatus("Sem internet — salvo neste aparelho","off");
     return Promise.resolve(false);
   }
-  var dados=dbCanonicalString();
-  var localHash=hashString(dados);
-  if(dados.length>950000){
-    cloudSetStatus("Banco muito grande para a nuvem — exporte um backup","off");
-    setMessage("O banco ficou grande demais para salvar na nuvem de uma vez. "+
-      "Exporte um backup em Backup e dias salvos para não perder nada e avise o Muse.");
-    return Promise.resolve(false);
+  var diff=cloudPendingDiff();
+  if(!diff.ups.length&&!diff.dels.length&&!diff.cadastros){
+    cloud.pending=false; cloudMetaSave();
+    cloudSetStatus("Salvo na nuvem ✓","ok");
+    return Promise.resolve(true);
   }
-  cloud.uploading=true;
+  cloud.syncing=true;
+  cloud.syncStartedAt=Date.now();
   cloudSetStatus("Salvando na nuvem...","busy");
-  var ref=cloudDocRef();
-  return ref.get({source:"server"}).then(function(snap){
-    if(snap.exists){
-      var remote=snap.data()||{};
-      var remoteHash=typeof remote.dados==="string"?hashString(remote.dados):"";
-      if(remoteHash===localHash){
-        cloud.lastSyncedHash=localHash;
-        cloud.pending=false; cloudMetaSave();
-        cloudSetStatus("Salvo na nuvem ✓","ok");
-        return true;
-      }
-      if(cloud.lastSyncedHash&&remoteHash!==cloud.lastSyncedHash&&
-         localHash!==cloud.lastSyncedHash){
-        cloud.conflict={dados:remote.dados,atualizadoEmMs:remote.atualizadoEmMs||0};
-        cloud.conflictFromRemote=true;
-        cloudSetStatus("Atualização em outro computador — toque em Resolver","off");
-        render();
-        return false;
-      }
-    }
-    return ref.set({
+  var col=cloudCaixasCol();
+  var jobs=[];
+  diff.ups.forEach(function(key){
+    var payload=db.records[key];
+    if(!payload) return;
+    var dados=caixaDadosString(payload);
+    var h=hashString(dados);
+    jobs.push(col.doc(key).set({
       dados:dados,
-      atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
+      data:keyDate(key),
+      empresaId:payload.empresaId||keyEmpresaId(key)||"",
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v33"
-    }).then(function(){
-      cloud.lastSyncedHash=localHash;
-      if(dbHash()===localHash) cloud.pending=false;
-      cloudMetaSave();
-      cloudSetStatus(cloud.pending?"Salvando na nuvem...":"Salvo na nuvem ✓",
-        cloud.pending?"busy":"ok");
-      if(cloud.pending) cloudScheduleUpload();
-      return true;
-    });
+      versaoSistema:"28/12/2026 v34"
+    }).then(function(){ cloudMeta.syncedCaixas[key]=h; }));
+  });
+  diff.dels.forEach(function(key){
+    jobs.push(col.doc(key).delete().then(function(){
+      delete cloudMeta.syncedCaixas[key];
+    }));
+  });
+  if(diff.cadastros){
+    var cdados=cadastrosDadosString();
+    var ch=hashString(cdados);
+    jobs.push(cloudCadastrosRef().set({
+      dados:cdados,
+      atualizadoEmMs:Date.now(),
+      atualizadoPor:cloud.clientId,
+      versaoSistema:"28/12/2026 v34"
+    }).then(function(){ cloudMeta.syncedCadastrosHash=ch; }));
+  }
+  return Promise.all(jobs).then(function(){
+    cloud.syncing=false;
+    cloud.pending=cloudTemPendencia();
+    cloudMetaSave();
+    if(cloud.pending) cloudScheduleSync();
+    else cloudSetStatus("Salvo na nuvem ✓","ok");
+    return true;
   }).catch(function(err){
+    cloud.syncing=false;
     cloud.pending=true; cloudMetaSave();
     cloudSetStatus(navigator.onLine
       ? "Não consegui salvar na nuvem — salvo neste aparelho"
       : "Sem internet — salvo neste aparelho","off");
     return false;
-  }).then(function(ok){
-    cloud.uploading=false;
-    return ok;
   });
 }
-/* Aplica o banco que veio da nuvem neste aparelho, sem apagar o que
-   está sendo digitado: a tela aberta (state.payload) não é mexida se
-   houver edição não salva, modal aberto ou campo em uso. */
-function cloudApplyRemote(dados,aviso){
-  var parsed;
-  try{ parsed=JSON.parse(dados); }catch(e){ return false; }
-  db=dbFromParsed(parsed);
+/* Aplica no banco deste aparelho o que a nuvem mandou, sem apagar o
+   que está sendo digitado: o caixa aberto com edição não salva não é
+   mexido; modal aberto ou campo em uso adiam a repintura da tela. */
+function cloudAfterRemoteApply(mexeuNoAberto){
   cloudSuppressSaveHook=true;
   try{ saveDB(); }finally{ cloudSuppressSaveHook=false; }
-  localHadRealData=true;
+  var aviso="";
+  if(mexeuNoAberto){
+    if(!state.dirty){
+      if(db.records[currentKey()]){
+        state.payload=ensureOneFieldPerEmptySection(
+          normalize(clone(db.records[currentKey()])));
+        state.savedExists=true;
+      }else{
+        var empAtual=empresaDoCaixa(state.payload).id;
+        state.payload=blankPayload([]);
+        state.payload.empresaId=empAtual;
+        state.savedExists=false;
+      }
+      if(state.emp>=state.payload.funcionarios.length) state.emp=0;
+    }else{
+      aviso="Chegou uma atualização de outro computador para este mesmo dia. "+
+        "O que você está digitando aqui NÃO foi apagado: se salvar este dia, "+
+        "vale o que está nesta tela.";
+    }
+  }
   var active=document.activeElement;
   var digitando=active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName||"");
   var podeRecarregarTela=!state.dirty&&!state.confirm&&!state.moveDate&&
-    !digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
-  if(!state.dirty){
-    if(db.records[currentKey()]){
-      state.payload=ensureOneFieldPerEmptySection(
-        normalize(clone(db.records[currentKey()])));
-      state.savedExists=true;
-    }else{
-      var empAtual=empresaDoCaixa(state.payload).id;
-      state.payload=blankPayload([]);
-      state.payload.empresaId=empAtual;
-      state.savedExists=false;
-    }
-    if(state.emp>=state.payload.funcionarios.length) state.emp=0;
-  }
-  if(aviso) state.message=aviso;
+    !state.deleteGuard&&!digitando&&state.mode!=="print"&&state.mode!=="printFaltas";
   if(podeRecarregarTela){
     var y=window.scrollY||0;
     render();
@@ -1480,46 +1621,246 @@ function cloudApplyRemote(dados,aviso){
   }else if(aviso){
     setMessage(aviso);
   }
-  return true;
 }
-function cloudStartListener(){
-  if(cloud.unsubscribe||!cloud.user) return;
-  cloud.unsubscribe=cloudDocRef().onSnapshot(function(snap){
-    if(!snap.exists||snap.metadata.hasPendingWrites) return;
-    var remote=snap.data()||{};
-    if(typeof remote.dados!=="string") return;
-    if(remote.atualizadoPor===cloud.clientId) return;
-    var remoteHash=hashString(remote.dados);
-    var localHash=dbHash();
-    if(remoteHash===localHash){
-      cloud.lastSyncedHash=remoteHash;
-      cloud.pending=false; cloudMetaSave();
-      cloudSetStatus("Salvo na nuvem ✓","ok");
+/* Ouvinte dos caixas: a cada foto nova da coleção, compara documento
+   a documento usando os hashes da meta (comparação de três vias):
+   - igual ao meu: só confirma o hash;
+   - eu não mexi desde a última sincronização: aplica o da nuvem;
+   - eu mexi e ainda não subiu: mantém o meu — o meu envio por cima
+     é o último salvamento (o combinado);
+   - sumiu da nuvem e eu não mexi: some daqui também (foi excluído
+     em outro computador; a senha de exclusão foi pedida lá). */
+function cloudOnCaixasSnapshot(snap){
+  if(!cloud.user) return;
+  var remote={};
+  snap.forEach(function(doc){
+    var d=doc.data()||{};
+    if(typeof d.dados==="string") remote[doc.id]={dados:d.dados,hash:hashString(d.dados)};
+  });
+  var changed=false, mexeuNoAberto=false;
+  var synced=cloudMeta.syncedCaixas;
+  Object.keys(remote).forEach(function(id){
+    var r=remote[id];
+    var localH=db.records[id]?caixaHash(db.records[id]):null;
+    var synH=synced[id]||null;
+    if(localH===r.hash){
+      if(synH!==r.hash) synced[id]=r.hash;
       return;
     }
-    if(cloud.pending&&cloud.lastSyncedHash&&localHash!==cloud.lastSyncedHash){
-      /* Mudou aqui (ainda não subiu) e mudou em outro computador:
-         não sobrescreve nenhum dos dois sem perguntar. */
-      cloud.conflict={dados:remote.dados,atualizadoEmMs:remote.atualizadoEmMs||0};
-      cloud.conflictFromRemote=true;
-      cloudSetStatus("Atualização em outro computador — toque em Resolver","off");
-      render();
-      return;
+    if(localH===synH){
+      try{
+        db.records[id]=normalize(JSON.parse(r.dados));
+        synced[id]=r.hash;
+        changed=true;
+        if(id===currentKey()) mexeuNoAberto=true;
+      }catch(e){}
     }
-    var aviso=state.dirty
-      ? "Chegou uma atualização de outro computador e ela já foi guardada. "+
-        "O que você está digitando aqui NÃO foi apagado: ao trocar de dia você "+
-        "vê a atualização, e se salvar este dia, vale o que está nesta tela."
-      : "Atualização de outro computador recebida e aplicada ✓";
-    if(cloudApplyRemote(remote.dados,aviso)){
-      cloud.lastSyncedHash=remoteHash;
-      cloud.pending=false; cloudMetaSave();
-      cloudSetStatus("Salvo na nuvem ✓","ok");
+  });
+  Object.keys(synced).forEach(function(id){
+    if(remote[id]) return;
+    var localH=db.records[id]?caixaHash(db.records[id]):null;
+    if(localH===null){ delete synced[id]; return; }
+    if(localH===synced[id]){
+      delete db.records[id];
+      delete synced[id];
+      changed=true;
+      if(id===currentKey()) mexeuNoAberto=true;
     }
-  },function(err){
-    cloudSetStatus(navigator.onLine
-      ? "Nuvem indisponível agora — salvo neste aparelho"
-      : "Sem internet — salvo neste aparelho","off");
+  });
+  cloudMetaSave();
+  if(changed) cloudAfterRemoteApply(mexeuNoAberto);
+  cloudUpdatePendingAndStatus();
+}
+function cloudOnCadastrosSnapshot(snap){
+  if(!cloud.user) return;
+  if(!snap.exists){ cloudUpdatePendingAndStatus(); return; }
+  var d=snap.data()||{};
+  if(typeof d.dados!=="string") return;
+  var remoteHash=hashString(d.dados);
+  var localH=cadastrosHash();
+  var synH=cloudMeta.syncedCadastrosHash;
+  if(remoteHash===localH){
+    if(synH!==remoteHash){ cloudMeta.syncedCadastrosHash=remoteHash; cloudMetaSave(); }
+    cloudUpdatePendingAndStatus();
+    return;
+  }
+  if(localH===synH){
+    try{
+      var tmp=dbFromParsed(JSON.parse(d.dados));
+      db.empresas=tmp.empresas;
+      db.funcionarios=tmp.funcionarios;
+      db.migracaoV7SemNomesDiaVazio=tmp.migracaoV7SemNomesDiaVazio;
+      cloudMeta.syncedCadastrosHash=remoteHash;
+      cloudMetaSave();
+      cloudAfterRemoteApply(false);
+    }catch(e){}
+  }
+  cloudUpdatePendingAndStatus();
+}
+function cloudListenerError(){
+  cloudSetStatus(navigator.onLine
+    ? "Nuvem indisponível agora — mostrando o último estado conhecido"
+    : "Sem internet — mostrando o último estado conhecido","off");
+}
+function cloudStartListeners(){
+  if(!cloud.user) return;
+  if(!cloud.unsubCaixas){
+    cloud.unsubCaixas=cloudCaixasCol().onSnapshot(
+      cloudOnCaixasSnapshot, cloudListenerError);
+  }
+  if(!cloud.unsubCadastros){
+    cloud.unsubCadastros=cloudCadastrosRef().onSnapshot(
+      cloudOnCadastrosSnapshot, cloudListenerError);
+  }
+}
+function cloudStopListeners(){
+  if(cloud.unsubCaixas){ try{ cloud.unsubCaixas(); }catch(e){} cloud.unsubCaixas=null; }
+  if(cloud.unsubCadastros){ try{ cloud.unsubCadastros(); }catch(e){} cloud.unsubCadastros=null; }
+}
+function aposentarBancoLocalAntigo(){
+  /* A v34 não usa mais o banco local permanente (STORAGE_KEY): a
+     verdade é a nuvem e o aparelho guarda só o cache. Apagar a chave
+     antiga impede uma versão velha do arquivo de ressuscitar dado. */
+  try{ window.localStorage.removeItem(STORAGE_KEY); }catch(e){}
+}
+/* ---------- migração v34 (primeira abertura nesta conta) ----------
+   Decide a fonte, converte e devolve {fonte, total}:
+   - "nuvem": o retrato antigo (banco/principal) é a verdade — foi a
+     escolha do Fabrício em 28/12/2026. Antes de converter, exporta
+     um backup JSON automático dele. Caixas que só existem neste
+     aparelho entram junto (no mesmo dia+empresa vale o da nuvem) e,
+     havendo qualquer divergência local, um backup do banco deste
+     aparelho também é exportado antes. O documento antigo NÃO é
+     apagado: fica como reserva/rollback.
+   - "aparelho": não há retrato na nuvem; o banco local de verdade
+     deste aparelho (se houver) é enviado.
+   - "novo": não há nada em lugar nenhum; começa vazio na nuvem
+     (o caixa de exemplo de fábrica NÃO sobe).
+   Se a coleção nova já tem documentos (ou o cadastro já existe), a
+   migração já foi feita em algum aparelho: a nuvem é a verdade,
+   entram os caixas que só existem aqui e o backup automático cobre
+   qualquer divergência local. */
+function cloudMigrateV34(){
+  var col=cloudCaixasCol();
+  return Promise.all([col.get(), cloudCadastrosRef().get()]).then(function(res){
+    var caixasSnap=res[0], cadSnap=res[1];
+    var localDB=(localHadRealData&&!localSoExemplo())?db:null;
+    if(!caixasSnap.empty||cadSnap.exists){
+      var remoto={};
+      caixasSnap.forEach(function(doc){
+        var d=doc.data()||{};
+        if(typeof d.dados==="string"){
+          try{ remoto[doc.id]=normalize(JSON.parse(d.dados)); }catch(e){}
+        }
+      });
+      var cadRemoto=null;
+      if(cadSnap.exists){
+        var cd=cadSnap.data()||{};
+        if(typeof cd.dados==="string"){
+          try{ cadRemoto=JSON.parse(cd.dados); }catch(e){}
+        }
+      }
+      var extras=[], divergiu=false;
+      if(localDB){
+        Object.keys(localDB.records).forEach(function(key){
+          if(!remoto[key]) extras.push(key);
+          else if(caixaHash(localDB.records[key])!==caixaHash(remoto[key])) divergiu=true;
+        });
+        if(divergiu||extras.length){
+          baixarBackup(montarBackupData(localDB.empresas,localDB.funcionarios,localDB.records));
+        }
+      }
+      var novoDB;
+      if(cadRemoto){
+        novoDB=dbFromParsed({
+          empresas:cadRemoto.empresas, funcionarios:cadRemoto.funcionarios,
+          records:{}, migracaoV7SemNomesDiaVazio:cadRemoto.migracaoV7SemNomesDiaVazio
+        });
+      }else{
+        novoDB=dbFromParsed({
+          empresas:localDB?localDB.empresas:db.empresas,
+          funcionarios:localDB?localDB.funcionarios:db.funcionarios,
+          records:{}
+        });
+      }
+      novoDB.records=remoto;
+      extras.forEach(function(key){ novoDB.records[key]=localDB.records[key]; });
+      db=novoDB;
+      cloudMeta.syncedCaixas={};
+      caixasSnap.forEach(function(doc){
+        var d=doc.data()||{};
+        if(typeof d.dados==="string") cloudMeta.syncedCaixas[doc.id]=hashString(d.dados);
+      });
+      cloudMeta.syncedCadastrosHash=cadSnap.exists
+        ? hashString((cadSnap.data()||{}).dados||"") : "";
+      cloudMetaSave();
+      return {fonte:"nuvem", total:Object.keys(db.records).length, jaMigrado:true};
+    }
+    return cloudOldDocRef().get().then(function(oldSnap){
+      var fonte=null, fonteNome="";
+      if(oldSnap.exists){
+        var od=oldSnap.data()||{};
+        if(typeof od.dados==="string"&&od.dados){
+          try{ fonte=dbFromParsed(JSON.parse(od.dados)); fonteNome="nuvem"; }catch(e){}
+        }
+      }
+      if(fonte){
+        /* Segurança: backup automático do retrato antigo ANTES de
+           converter. O documento antigo continua lá, intacto. */
+        baixarBackup(montarBackupData(fonte.empresas,fonte.funcionarios,fonte.records));
+        if(localDB){
+          var extrasL=[], divergiuL=false;
+          Object.keys(localDB.records).forEach(function(key){
+            if(!fonte.records[key]) extrasL.push(key);
+            else if(caixaHash(localDB.records[key])!==caixaHash(fonte.records[key])) divergiuL=true;
+          });
+          if(divergiuL||extrasL.length){
+            baixarBackup(montarBackupData(localDB.empresas,localDB.funcionarios,localDB.records));
+            extrasL.forEach(function(key){ fonte.records[key]=localDB.records[key]; });
+          }
+        }
+      }else if(localDB){
+        fonte=localDB; fonteNome="aparelho";
+      }else{
+        fonte=dbFromParsed({empresas:db.empresas, funcionarios:db.funcionarios, records:{}});
+        fonteNome="novo";
+      }
+      db=fonte;
+      /* Cadastros primeiro, caixas depois: se cair no meio, a próxima
+         abertura completa pelo caminho "já migrado" sem perder nada. */
+      var cdados=cadastrosDadosString();
+      return cloudCadastrosRef().set({
+        dados:cdados,
+        atualizadoEmMs:Date.now(),
+        atualizadoPor:cloud.clientId,
+        versaoSistema:"28/12/2026 v34",
+        migradoDe:fonteNome
+      }).then(function(){
+        cloudMeta.syncedCadastrosHash=hashString(cdados);
+        var keys=Object.keys(db.records);
+        var cadeia=Promise.resolve();
+        keys.forEach(function(key){
+          cadeia=cadeia.then(function(){
+            var dados=caixaDadosString(db.records[key]);
+            return col.doc(key).set({
+              dados:dados,
+              data:keyDate(key),
+              empresaId:db.records[key].empresaId||keyEmpresaId(key)||"",
+              atualizadoEmMs:Date.now(),
+              atualizadoPor:cloud.clientId,
+              versaoSistema:"28/12/2026 v34",
+              migradoDe:fonteNome
+            }).then(function(){
+              cloudMeta.syncedCaixas[key]=hashString(dados);
+            });
+          });
+        });
+        return cadeia;
+      }).then(function(){
+        cloudMetaSave();
+        return {fonte:fonteNome, total:Object.keys(db.records).length, jaMigrado:false};
+      });
+    });
   });
 }
 function cloudFinishEnter(mensagem){
@@ -1529,111 +1870,68 @@ function cloudFinishEnter(mensagem){
   cloud.checking=false;
   cloud.loginBusy=false;
   if(mensagem) state.message=mensagem;
-  cloudStartListener();
   render();
 }
-/* Primeira sincronização depois de entrar na conta: decide entre
-   baixar da nuvem, enviar deste aparelho ou perguntar, sem nunca
-   apagar dado de um lado só porque o outro lado existe. */
-function cloudStartInitialSync(){
+/* Entrada na conta na v34: confere a migração (só na primeira vez),
+   liga os ouvintes e abre o sistema. Sem internet nesta hora, abre
+   com o último estado conhecido e tenta de novo quando voltar. */
+function cloudStartV34(){
   if(!cloud.user) return;
   cloud.screen="carregando";
   cloud.checking=false;
   render();
-  var ref=cloudDocRef();
-  ref.get({source:"server"}).then(function(snap){
-    var localHash=dbHash();
-    var mesmoUsuario=cloudMeta.uid===cloud.user.uid;
-    if(!snap.exists){
-      var tinhaDados=localHadRealData||localEditedBeforeSync;
-      cloud.lastSyncedHash="";
-      return cloudUploadNow().then(function(ok){
-        cloudMeta.uid=cloud.user.uid; cloudMetaSave();
-        cloudSetStatus(ok?"Salvo na nuvem ✓":"Salvo neste aparelho",ok?"ok":"off");
-        cloudFinishEnter(tinhaDados
-          ? "Pronto: os caixas que estavam neste aparelho foram enviados para a nuvem ✓ "+
-            "Agora, entrando com o mesmo e-mail e senha em outro computador, "+
-            "os mesmos caixas aparecem lá."
-          : "Conta pronta e ligada à nuvem ✓ Lance o caixa normalmente: "+
-            "ele salva neste aparelho e na nuvem, e aparece nos outros computadores.");
-      });
-    }
-    var remote=snap.data()||{};
-    var remoteDados=typeof remote.dados==="string"?remote.dados:"";
-    var remoteHash=hashString(remoteDados);
-    cloudMeta.uid=cloud.user.uid;
-    if(remoteHash===localHash){
-      cloud.lastSyncedHash=remoteHash;
-      cloud.pending=false; cloudMetaSave();
-      cloudSetStatus("Salvo na nuvem ✓","ok");
-      cloudFinishEnter();
-      return;
-    }
-    var localSoExemplo=!localHadRealData&&!localEditedBeforeSync;
-    var localNaoMudou=mesmoUsuario&&cloud.lastSyncedHash&&
-      localHash===cloud.lastSyncedHash;
-    if(localSoExemplo||localNaoMudou){
-      if(cloudApplyRemote(remoteDados)){
-        cloud.lastSyncedHash=remoteHash;
-        cloud.pending=false; cloudMetaSave();
-        cloudSetStatus("Salvo na nuvem ✓","ok");
-        cloudFinishEnter("Caixas baixados da nuvem ✓ Este aparelho está igual aos outros computadores.");
-        return;
-      }
-    }
-    var nuvemNaoMudou=mesmoUsuario&&cloud.lastSyncedHash&&
-      remoteHash===cloud.lastSyncedHash;
-    if(nuvemNaoMudou){
-      return cloudUploadNow().then(function(ok){
-        cloudMetaSave();
-        cloudFinishEnter(ok
-          ? "Alterações deste aparelho enviadas para a nuvem ✓"
-          : undefined);
-      });
-    }
-    /* Os dois lados têm dados diferentes: pergunta antes de mexer. */
-    cloud.conflict={dados:remoteDados,atualizadoEmMs:remote.atualizadoEmMs||0};
-    cloud.conflictFromRemote=false;
-    cloud.screen="conflito";
-    cloud.loginBusy=false;
-    render();
-  }).catch(function(err){
-    /* Sem internet na hora de entrar: abre com a cópia deste aparelho
-       e sincroniza quando a internet voltar. */
-    cloud.screen=null;
-    cloud.offlineLocal=false;
-    cloud.loginBusy=false;
-    cloudSetStatus("Sem internet — salvo neste aparelho","off");
-    state.message="Sem internet agora: você está trabalhando na cópia deste aparelho. "+
-      "Quando a internet voltar, sincroniza com a nuvem sozinho.";
-    render();
-  });
-}
-function cloudResolveConflict(manterNuvem){
-  if(!cloud.conflict) return;
-  var remoteDados=cloud.conflict.dados;
-  cloud.conflict=null;
-  cloud.conflictFromRemote=false;
-  if(manterNuvem){
-    if(cloudApplyRemote(remoteDados)){
-      cloud.lastSyncedHash=hashString(remoteDados);
-      cloud.pending=false;
-      cloudMeta.uid=cloud.user?cloud.user.uid:cloudMeta.uid;
-      cloudMetaSave();
-      cloudSetStatus("Salvo na nuvem ✓","ok");
-      cloudFinishEnter("Ficaram os caixas da nuvem ✓ Este aparelho foi atualizado com eles.");
-      return;
-    }
+  if(cloudMeta.uid&&cloudMeta.uid!==cloud.user.uid){
+    /* Outra conta neste aparelho: hashes e marca de migração eram
+       da conta anterior, não valem para esta. */
+    cloudMeta.syncedCaixas={};
+    cloudMeta.syncedCadastrosHash="";
+    cloudMeta.migradoV34=false;
   }
-  cloud.lastSyncedHash="";
-  cloud.screen="carregando";
-  render();
-  cloudUploadNow().then(function(ok){
-    cloudMeta.uid=cloud.user?cloud.user.uid:cloudMeta.uid;
+  cloudMeta.uid=cloud.user.uid;
+  cloudMetaSave();
+  function seguir(mensagem){
+    cloud.v34Active=true;
+    cloudMeta.migradoV34=true;
     cloudMetaSave();
-    cloudFinishEnter(ok
-      ? "Ficaram os caixas deste aparelho, enviados para a nuvem ✓"
-      : "Não consegui enviar agora: os caixas deste aparelho continuam aqui e sobem quando a internet voltar.");
+    aposentarBancoLocalAntigo();
+    cloudSuppressSaveHook=true;
+    try{ saveDB(); }finally{ cloudSuppressSaveHook=false; }
+    cloudStartListeners();
+    cloudFinishEnter(mensagem);
+    if(!navigator.onLine){
+      cloudSetStatus("Sem internet — mostrando o último estado conhecido","off");
+    }
+    /* O que foi lançado sem internet (cache × hashes) sobe sozinho. */
+    cloudScheduleSync();
+  }
+  if(cloudMeta.migradoV34){ seguir(); return; }
+  cloudMigrateV34().then(function(info){
+    var msg;
+    if(info&&info.jaMigrado){
+      msg="Caixas da nuvem carregados ✓ Agora tudo fica em tempo real "+
+        "entre os computadores: salvou num, aparece nos outros.";
+    }else if(info&&info.fonte==="nuvem"){
+      msg="Pronto: os "+info.total+" caixa(s) foram organizados na nuvem e agora "+
+        "aparecem em tempo real em todos os computadores. Um backup do "+
+        "formato antigo foi exportado automaticamente, por segurança.";
+    }else if(info&&info.fonte==="aparelho"){
+      msg="Pronto: os caixas que estavam neste aparelho foram enviados para "+
+        "a nuvem ("+info.total+" caixa(s)) e agora aparecem em tempo real "+
+        "nos outros computadores.";
+    }else{
+      msg="Conta pronta e ligada à nuvem ✓ Lance o caixa normalmente: "+
+        "salvou aqui, aparece na hora nos outros computadores.";
+    }
+    seguir(msg);
+  }).catch(function(err){
+    cloud.screen=null;
+    cloud.loginBusy=false;
+    cloud.checking=false;
+    cloudSetStatus("Sem internet — mostrando o último estado conhecido","off");
+    state.message="Sem internet agora: você está vendo o último estado conhecido "+
+      "dos caixas neste aparelho. Quando a internet voltar, a sincronização "+
+      "com a nuvem continua sozinha.";
+    render();
   });
 }
 function cloudAuthErrorPT(err){
@@ -1691,18 +1989,19 @@ function cloudLoginAction(acao,email,senha){
 }
 function cloudLogout(){
   askConfirm("Sair da conta?",
-    "Sair do sistema neste aparelho? Os caixas continuam salvos na nuvem e "+
-    "neste aparelho, mas para abrir de novo vai precisar entrar com e-mail e senha."+
+    "Sair do sistema neste aparelho? Os caixas continuam salvos na nuvem, "+
+    "mas para abrir de novo vai precisar entrar com e-mail e senha."+
     (cloud.pending
       ? "\n\nAinda há alteração deste aparelho esperando para subir para a nuvem."
       : ""),
     function(){
       function sair(){
         cloudMeta.saiu=true; cloudMetaSave();
+        cloudStopListeners();
         if(cloud.auth) cloud.auth.signOut();
       }
       if(cloud.pending&&navigator.onLine&&cloud.initialSyncDone){
-        cloudUploadNow().then(sair,sair);
+        cloudSyncNow().then(sair,sair);
       }else sair();
     },
     null,"Sim, sair");
@@ -1741,18 +2040,20 @@ function cloudInit(){
       cloud.user=user;
       cloudMeta.saiu=false; cloudMetaSave();
       cloud.loginError="";
-      if(trocouUsuario||!cloud.initialSyncDone) cloudStartInitialSync();
+      if(trocouUsuario||!cloud.initialSyncDone) cloudStartV34();
     }else{
       cloud.user=null;
       cloud.initialSyncDone=false;
-      if(cloud.unsubscribe){ cloud.unsubscribe(); cloud.unsubscribe=null; }
+      cloud.v34Active=false;
+      cloudStopListeners();
       cloud.checking=false;
       if(cloudMeta.saiu||navigator.onLine){
         cloud.screen="login";
         cloud.offlineLocal=false;
       }else{
         /* Nunca entrou neste aparelho e está sem internet: abre na
-           cópia local e, ao entrar depois, os dados sobem para a nuvem. */
+           cópia local e, ao entrar depois, a nuvem assume (a cópia
+           local é reserva, não fonte da verdade). */
         cloud.screen=null;
         cloud.offlineLocal=true;
         cloudSetStatus("Sem internet — salvo neste aparelho","off");
@@ -1781,9 +2082,9 @@ function cloudInit(){
   });
   window.addEventListener("online",function(){
     if(cloud.user&&!cloud.initialSyncDone){
-      cloudStartInitialSync();
+      cloudStartV34();
     }else if(cloud.user&&cloud.pending){
-      cloudScheduleUpload();
+      cloudScheduleSync();
     }else if(cloud.user){
       cloudSetStatus("Salvo na nuvem ✓","ok");
     }else if(cloud.offlineLocal&&cloud.available&&!state.dirty){
@@ -1797,6 +2098,7 @@ function cloudInit(){
     }
   });
 }
+
 function renderSyncBar(app){
   var bar=el("div","sync-bar no-print");
   bar.id="sync-bar";
@@ -1810,12 +2112,6 @@ function renderSyncBar(app){
     bar.appendChild(el("span","sync-email",cloud.user.email));
   }
   bar.appendChild(el("span","sync-spacer"));
-  if(cloud.conflict&&cloud.conflictFromRemote){
-    bar.appendChild(btn("btn","Resolver",function(){
-      cloud.screen="conflito";
-      render();
-    },"Escolher quais caixas manter"));
-  }
   if(cloud.user){
     bar.appendChild(btn("btn","Sair",cloudLogout,"Sair da conta neste aparelho"));
   }else if(cloud.available){
@@ -1877,7 +2173,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v33 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v34 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1895,56 +2191,10 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v33"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v34"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
-function conflictResumo(dados){
-  try{
-    var parsed=JSON.parse(dados);
-    var datas=parsed&&parsed.records?Object.keys(parsed.records).sort():[];
-    return datas.length+" caixa(s)"+
-      (datas.length?": "+datas.map(fmtDateBR).join(", "):"");
-  }catch(e){ return "caixas salvos"; }
-}
-function renderConflict(app){
-  var wrap=el("div","login-wrap no-print");
-  var card=el("section","login-card");
-  card.style.maxWidth="520px";
-  var logo=el("div","login-logo");
-  logo.innerHTML=fenixIMG(92,"fenix-login");
-  card.appendChild(logo);
-  card.appendChild(el("h1","","Quais caixas manter?"));
-  card.appendChild(el("p","login-hint",
-    "Este aparelho e a nuvem têm caixas diferentes. Escolha qual manter."));
-  if(state.message) card.appendChild(el("p","login-ok",state.message));
-  var nuvem=btn("conflict-choice","",function(){ cloudResolveConflict(true); },
-    "Manter os caixas da nuvem");
-  nuvem.appendChild(el("strong","","Manter os da nuvem"));
-  nuvem.appendChild(el("span","",
-    conflictResumo(cloud.conflict?cloud.conflict.dados:"")+
-    (cloud.conflict&&cloud.conflict.atualizadoEmMs
-      ? " · atualizado em "+new Date(cloud.conflict.atualizadoEmMs)
-          .toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})
-      : "")));
-  card.appendChild(nuvem);
-  var aparelho=btn("conflict-choice","",function(){ cloudResolveConflict(false); },
-    "Manter os caixas deste aparelho");
-  aparelho.appendChild(el("strong","","Manter os deste aparelho"));
-  aparelho.appendChild(el("span","",
-    conflictResumo(dbCanonicalString())));
-  card.appendChild(aparelho);
-  var backup=btn("login-alt","Exportar backup deste aparelho antes",function(){
-    state.message="";
-    exportBackup();
-  },"Exportar backup JSON deste aparelho");
-  card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v33"));
-  wrap.appendChild(card);
-  app.appendChild(wrap);
-}
-
-
 /* ---------- estado da tela ---------- */
 var state = {
   mode:"painel",          /* painel | caixa | banco | faltas | funcionarios | empresas | backup | print | printFaltas */
@@ -2181,6 +2431,7 @@ function bindSpan(key, initialCents, cls){
 }
 function markDirty(){
   state.dirty=true;
+  draftSave();
   refreshTotals();
 }
 function setMessage(text){
@@ -2386,6 +2637,7 @@ function confirmMoveDate(){
   state.searchDate=to;
   state.savedExists=false;
   state.dirty=true;
+  draftSave();
   closeMoveDate();
   state.message="Data corrigida: este caixa agora é o de "+fmtDateBR(to)+
     ", com tudo o que já estava lançado na tela. Toque em Salvar para guardar "+
@@ -2395,6 +2647,7 @@ function confirmMoveDate(){
 
 /* ---------- ações do dia ---------- */
 function loadDay(date,empresaId){
+  draftClear();
   state.currentDate=date;
   state.searchDate=date;
   state.mode="caixa";
@@ -2467,6 +2720,7 @@ function saveDay(){
   db.records[currentKey()]=normalize(clone(state.payload));
   if(saveDB()){
     state.dirty=false;
+    draftClear();
     state.savedExists=true;
     state.message="Caixa de "+fmtDateBR(state.currentDate)+" salvo separado"+
       (cloud.user
@@ -2512,6 +2766,7 @@ function clearDay(){
       db.records[currentKey()]=normalize(clone(state.payload));
       if(saveDB()){
         state.dirty=false;
+        draftClear();
         state.savedExists=true;
         state.message="Caixa de "+fmtDateBR(state.currentDate)+
           " limpo e salvo: todas as informações foram apagadas e cada seção "+
@@ -2613,6 +2868,7 @@ function deleteDayConfirmed(key){
         state.payload=blankPayload([]);
         state.payload.empresaId=empId;
         state.dirty=false;
+        draftClear();
         state.emp=0;
       }
       state.message="Caixa de "+fmtDateBR(date)+" excluído do banco.";
@@ -2645,6 +2901,39 @@ function backupStampSP(){
       z(d.getHours())+"h"+z(d.getMinutes())+"m"+z(d.getSeconds())+"s";
   }
 }
+/* Monta o objeto do backup (mesmo formato de sempre) a partir de um
+   banco qualquer — o da tela, o retrato antigo da nuvem ou o banco
+   local de um aparelho — para o Exportar e para os backups
+   automáticos de segurança da migração v34 saírem idênticos. */
+function montarBackupData(empresas,funcionarios,records){
+  var dates=Object.keys(records).sort();
+  return {
+    app:"caixa-frentista-e-gerencia",
+    versao:"28/12/2026 v34",
+    exportedAt:new Date().toISOString(),
+    totalCaixas:dates.length,
+    datas:dates.slice(),
+    empresas:clone(empresas),
+    funcionarios:funcionarios.map(function(f){
+      return {id:f.id,name:f.name,active:f.active};
+    }),
+    records:dates.map(function(key){
+      return {date:keyDate(key),payload:serializePayload(records[key])};
+    })
+  };
+}
+function baixarBackup(data){
+  var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;
+  a.download="backup-caixa-"+backupStampSP()+".json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+  return a.download;
+}
 function exportBackup(){
   /* Caixa aberto com alteração ainda não salva entra no backup do jeito
      que está na tela (e já fica salvo aqui também). Sem isso, exportar
@@ -2657,41 +2946,20 @@ function exportBackup(){
     incluiuAberto=true;
     if(saveDB()){
       state.dirty=false;
+      draftClear();
       state.savedExists=true;
     }
     /* Se não conseguiu gravar neste navegador, o dia aberto continua
        dentro do arquivo exportado mesmo assim. */
   }
   var dates=Object.keys(db.records).sort();
-  var data={
-    app:"caixa-frentista-e-gerencia",
-    versao:"28/12/2026 v33",
-    exportedAt:new Date().toISOString(),
-    totalCaixas:dates.length,
-    datas:dates.slice(),
-    empresas:clone(db.empresas),
-    funcionarios:db.funcionarios.map(function(f){
-      return {id:f.id,name:f.name,active:f.active};
-    }),
-    records:dates.map(function(key){
-      return {date:keyDate(key),payload:serializePayload(db.records[key])};
-    })
-  };
-  var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement("a");
-  a.href=url;
-  a.download="backup-caixa-"+backupStampSP()+".json";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+  var nomeArquivo=baixarBackup(montarBackupData(db.empresas,db.funcionarios,db.records));
   setMessage("Backup exportado: "+dates.length+" caixa(s)"+
     (dates.length?" ("+dates.map(function(k){return fmtDateBR(keyDate(k));}).join(", ")+")":"")+
     ", com empresas e funcionários"+
     (incluiuAberto?". O caixa aberto de "+fmtDateBR(state.currentDate)+
       " foi salvo e entrou no backup":"")+
-    ". Arquivo: "+a.download+". Esse JSON é uma cópia de segurança: no dia a dia "+
+    ". Arquivo: "+nomeArquivo+". Esse JSON é uma cópia de segurança: no dia a dia "+
     "quem leva os caixas entre computadores é a nuvem, entrando com o mesmo "+
     "e-mail e senha. Para restaurar esta cópia, use Importar backup.");
   render();
@@ -3607,7 +3875,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 28/12/2026 v33");
+  var p=el("p","small dim","Versão 28/12/2026 v34");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -5129,7 +5397,6 @@ function render(){
   if(!app) return;
   app.innerHTML="";
   if(cloud.screen==="login"){ renderLogin(app); return; }
-  if(cloud.screen==="conflito"){ renderConflict(app); return; }
   if(cloud.screen==="carregando"||cloud.checking){ renderCloudLoading(app); return; }
   if(state.mode!=="print"&&state.mode!=="printFaltas") renderSyncBar(app);
   if(state.mode==="print"||state.mode==="printFaltas") renderPrint(app);
@@ -5165,6 +5432,21 @@ function init(){
   }
   state.message="";
   state.dirty=false;
+  /* Rascunho temporário (v34): se a página fechou no meio de um
+     lançamento, o caixa aberto volta do jeito que estava, marcado
+     como não salvo, para ele conferir e tocar em Salvar. */
+  var rascunho=draftRead();
+  if(rascunho){
+    state.currentDate=rascunho.date;
+    state.searchDate=rascunho.date;
+    state.payload=ensureOneFieldPerEmptySection(normalize(clone(rascunho.payload)));
+    state.savedExists=!!db.records[rascunho.key];
+    state.dirty=true;
+    state.emp=0;
+    state.message="Rascunho restaurado: o caixa de "+fmtDateBR(rascunho.date)+
+      " tinha alterações ainda não salvas neste aparelho. Confira os valores "+
+      "e toque em Salvar para guardar.";
+  }
   var mq=window.matchMedia("(min-width: 900px)");
   var lastDesktop=mq.matches;
   function onResize(){
@@ -5176,6 +5458,7 @@ function init(){
   if(mq.addEventListener) mq.addEventListener("change",onResize);
   window.addEventListener("beforeunload",function(e){
     if(state.dirty){
+      draftSave();
       e.preventDefault();
       e.returnValue="";
     }
