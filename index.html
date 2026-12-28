@@ -145,6 +145,12 @@
     flex:1;background:#000;color:#fff;border-radius:6px;padding:6px 8px;
     text-align:right;font-weight:700;
   }
+  /* v33: linha de vínculo da despesa com funcionário (vale/quinzena) */
+  .mobile-row.despesa-vinc{align-items:end}
+  .mobile-row.despesa-vinc label.field{flex:1;min-width:0}
+  .mobile-row.despesa-vinc label.field.tipo{flex:0 0 132px}
+  .mobile-row.despesa-vinc select{width:100%}
+  .mobile-row.despesa-vinc select:disabled{opacity:.45}
   .add-row{margin-top:8px;width:100%}
   @media(min-width:640px){.add-row{width:auto}}
   table.plain{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
@@ -681,7 +687,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v32)
+   Caixa Frentista e Gerência — arquivo HTML único (v33)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -742,13 +748,22 @@ function blankPayload(names){
     pagamentosNota: gerenciaBlank("pagamentosNota")
   };
 }
+/* Linha de despesa nova (v33): descrição/valor + vínculo OPCIONAL com um
+   funcionário do cadastro (vale, quinzena ou outro), pra somar nos
+   descontos do contracheque no fim do mês. O vínculo é só registro: a
+   despesa continua contando na gerência exatamente como qualquer outra.
+   O nome vai copiado junto (funcionarioNome), igual aos dias salvos, pra
+   o histórico não mudar se o cadastro for renomeado/desativado depois. */
+function despesaBlank(){
+  return {descricao:"",valor:null,funcionarioId:null,funcionarioNome:"",tipo:"vale"};
+}
 function gerenciaBlank(kind){
   /* Gerência também começa com somente 1 campo: depósito, despesa e
      pagamento de nota. Mais linhas só pelo "+ Adicionar linha". */
   var out=[];
   for(var i=0;i<1;i++){
     if(kind==="depositos") out.push({data:"",valor:null});
-    else if(kind==="despesas") out.push({descricao:"",valor:null});
+    else if(kind==="despesas") out.push(despesaBlank());
     else out.push({cliente:"",valor:null});
   }
   return out;
@@ -811,6 +826,13 @@ function normalize(p){
       var copy=clone(base[0]);
       if(kind==="depositos") copy.data = typeof it.data==="string"?it.data:"";
       if(kind==="despesas") copy.descricao = typeof it.descricao==="string"?it.descricao:"";
+      if(kind==="despesas"){
+        /* v33: vínculo da despesa com funcionário. Caixa salvo antigo não
+           tem esses campos: a linha abre como despesa comum, sem ninguém. */
+        copy.funcionarioId = typeof it.funcionarioId==="string"&&it.funcionarioId ? it.funcionarioId : null;
+        copy.funcionarioNome = typeof it.funcionarioNome==="string" ? it.funcionarioNome : "";
+        copy.tipo = (it.tipo==="quinzena"||it.tipo==="outro") ? it.tipo : "vale";
+      }
       if(kind==="pagamentosNota") copy.cliente = typeof it.cliente==="string"?it.cliente:"";
       copy.valor = typeof it.valor==="number"?it.valor:null;
       out.push(copy);
@@ -891,6 +913,9 @@ function isEmptyRow(row){
 }
 function isEmptyGerenciaItem(kind,it){
   if(!it) return true;
+  /* Despesa com funcionário escolhido já é lançamento (v33): não some
+     na limpeza de linhas vazias nem na migração de dia vazio. */
+  if(kind==="despesas"&&it.funcionarioId) return false;
   var textKey=kind==="depositos"?"data":kind==="despesas"?"descricao":"cliente";
   return it.valor==null && String(it[textKey]||"").trim()==="";
 }
@@ -1399,7 +1424,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v32"
+      versaoSistema:"28/12/2026 v33"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1852,7 +1877,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v32 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v33 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1870,7 +1895,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v32"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v33"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1914,7 +1939,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v32"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v33"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2640,7 +2665,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"28/12/2026 v32",
+    versao:"28/12/2026 v33",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3067,7 +3092,16 @@ function empresaDelete(id){
   );
 }
 
-/* ---------- faltas por funcionário ---------- */
+function tipoDescontoLabel(tipo){
+  return tipo==="quinzena"?"Quinzena":tipo==="outro"?"Outro":"Vale";
+}
+
+/* ---------- faltas e descontos por funcionário ---------- */
+/* Além das faltas de cada dia, soma as despesas da gerência vinculadas a
+   um funcionário (v33: vale, quinzena ou outro) — é o total que vai ser
+   descontado no contracheque no fim do mês. A junção é pelo NOME guardado
+   junto da despesa (cópia da época), igual às faltas, que também são por
+   nome da coluna do dia: renomear/desativar no cadastro não muda o passado. */
 function faltasReport(from,to){
   var dates=Object.keys(db.records).sort().filter(function(key){
     var date=keyDate(key);
@@ -3076,43 +3110,78 @@ function faltasReport(from,to){
     return true;
   });
   var byKey={}, order=[], empresasDosDias={};
+  function novoFunc(nome){
+    return {nome:nome,diasComFalta:0,totalCents:0,detalhe:[],diasSet:{},
+      valesCents:0,quinzenasCents:0,outrosCents:0,detalheDespesas:[],
+      totalDescontarCents:0};
+  }
+  function entrada(nome){
+    var k=nameKey(nome);
+    if(!byKey[k]){ byKey[k]=novoFunc(nome); order.push(k); }
+    byKey[k].nome=nome;
+    return byKey[k];
+  }
   dates.forEach(function(key){
     var date=keyDate(key);
     var p=normalize(clone(db.records[key]));
     empresasDosDias[empresaDoCaixa(p).id]=1;
     var c=calc(p);
     p.funcionarios.forEach(function(name,i){
-      var key=nameKey(name);
-      if(!byKey[key]){
-        byKey[key]={nome:name,diasComFalta:0,totalCents:0,detalhe:[],diasSet:{}};
-        order.push(key);
-      }
-      byKey[key].nome=name;
+      var e=entrada(name);
       if(c.falta[i]>0){
-        if(!byKey[key].diasSet[date]){
-          byKey[key].diasSet[date]=1;
-          byKey[key].diasComFalta++;
+        if(!e.diasSet[date]){
+          e.diasSet[date]=1;
+          e.diasComFalta++;
         }
-        byKey[key].totalCents+=c.falta[i];
-        byKey[key].detalhe.push({date:date,faltaCents:c.falta[i]});
+        e.totalCents+=c.falta[i];
+        e.detalhe.push({date:date,faltaCents:c.falta[i]});
       }
+    });
+    /* Despesas vinculadas a funcionário neste dia (vale/quinzena/outro).
+       Despesa sem funcionário é da empresa: não entra em ninguém. */
+    (p.despesas||[]).forEach(function(d){
+      if(!d||!d.funcionarioId||typeof d.valor!=="number") return;
+      var nome=d.funcionarioNome||"";
+      if(!nome){
+        var f=db.funcionarios.filter(function(x){return x.id===d.funcionarioId;})[0];
+        if(f) nome=f.name;
+      }
+      if(!nome) return;
+      var e2=entrada(nome);
+      var vc=cents(d.valor);
+      var tipo=(d.tipo==="quinzena"||d.tipo==="outro")?d.tipo:"vale";
+      if(tipo==="quinzena") e2.quinzenasCents+=vc;
+      else if(tipo==="outro") e2.outrosCents+=vc;
+      else e2.valesCents+=vc;
+      e2.detalheDespesas.push({date:date,key:key,tipo:tipo,
+        descricao:d.descricao||"",valorCents:vc});
     });
   });
   /* funcionários ativos do cadastro sem falta no período também aparecem */
   db.funcionarios.forEach(function(f){
     var key=nameKey(f.name);
     if(f.active&&!byKey[key]){
-      byKey[key]={nome:f.name,diasComFalta:0,totalCents:0,detalhe:[]};
+      byKey[key]=novoFunc(f.name);
       order.push(key);
     }
   });
-  var funcionarios=order.map(function(k){return byKey[k];});
+  var funcionarios=order.map(function(k){
+    var f=byKey[k];
+    f.totalDescontarCents=f.totalCents+f.valesCents+f.quinzenasCents+f.outrosCents;
+    return f;
+  });
   var totalGeral=funcionarios.reduce(function(a,f){return a+f.totalCents;},0);
+  var totalVales=funcionarios.reduce(function(a,f){return a+f.valesCents;},0);
+  var totalQuinzenas=funcionarios.reduce(function(a,f){return a+f.quinzenasCents;},0);
+  var totalOutros=funcionarios.reduce(function(a,f){return a+f.outrosCents;},0);
+  var totalDescontar=funcionarios.reduce(function(a,f){return a+f.totalDescontarCents;},0);
   /* Cabeçalho do relatório de faltas: se todos os dias do período são da
      mesma empresa, usa ela; senão, a empresa padrão. */
   var empresaIds=Object.keys(empresasDosDias);
   var empresa=empresaIds.length===1?getEmpresa(empresaIds[0]):empresaPadrao();
   return {from:from,to:to,daysConsidered:dates.length,totalGeralCents:totalGeral,
+    totalValesCents:totalVales,totalQuinzenasCents:totalQuinzenas,
+    totalOutrosCents:totalOutros,totalDescontarCents:totalDescontar,
     funcionarios:funcionarios,empresa:empresa};
 }
 function periodoLabel(from,to){
@@ -3467,33 +3536,64 @@ function adjustPrintPagination(root){
 }
 function printFaltasHTML(data){
   var html='<div class="print-page">'+
-    printHeaderHTML(null,"FALTAS POR FUNCIONÁRIO",data.empresa||empresaPadrao(),
+    printHeaderHTML(null,"FALTAS E DESCONTOS POR FUNCIONÁRIO",data.empresa||empresaPadrao(),
       "Período: "+periodoLabel(data.from,data.to)+" — "+
       data.daysConsidered+" dia(s) salvos considerados");
   html+='<table class="p-faltas" style="margin-top:10px">'+
-    '<colgroup><col style="width:50%"><col style="width:20%">'+
-    '<col style="width:30%"></colgroup><tbody>'+
+    '<colgroup><col style="width:24%"><col style="width:8%">'+
+    '<col style="width:13%"><col style="width:12%"><col style="width:13%">'+
+    '<col style="width:11%"><col style="width:19%"></colgroup><tbody>'+
     '<tr class="p-names"><td class="p-left">FUNCIONÁRIO</td>'+
-    '<td class="p-center">DIAS COM FALTA</td><td>TOTAL DE FALTAS</td></tr>';
+    '<td class="p-center">DIAS COM FALTA</td><td>FALTAS</td><td>VALES</td>'+
+    '<td>QUINZENAS</td><td>OUTROS</td><td>TOTAL A DESCONTAR</td></tr>';
   data.funcionarios.forEach(function(f){
     html+='<tr><td class="p-left">'+esc(f.nome)+'</td>'+
       '<td class="p-center">'+f.diasComFalta+'</td>'+
-      '<td class="p-falta">'+esc(fmt(f.totalCents))+'</td></tr>';
+      '<td class="p-falta">'+esc(fmt(f.totalCents))+'</td>'+
+      '<td>'+esc(fmt(f.valesCents))+'</td>'+
+      '<td>'+esc(fmt(f.quinzenasCents))+'</td>'+
+      '<td>'+esc(fmt(f.outrosCents))+'</td>'+
+      '<td style="font-weight:bold">'+esc(fmt(f.totalDescontarCents))+'</td></tr>';
   });
   html+='<tr class="p-subtotal"><td class="p-left" colspan="2">TOTAL GERAL</td>'+
-    '<td class="p-falta-total">'+esc(fmt(data.totalGeralCents))+'</td></tr>'+
+    '<td class="p-falta-total">'+esc(fmt(data.totalGeralCents))+'</td>'+
+    '<td>'+esc(fmt(data.totalValesCents))+'</td>'+
+    '<td>'+esc(fmt(data.totalQuinzenasCents))+'</td>'+
+    '<td>'+esc(fmt(data.totalOutrosCents))+'</td>'+
+    '<td style="font-weight:bold">'+esc(fmt(data.totalDescontarCents))+'</td></tr>'+
     '</tbody></table>';
-  data.funcionarios.filter(function(f){return f.detalhe.length>0;}).forEach(function(f){
+  data.funcionarios.filter(function(f){
+    return f.detalhe.length>0||f.detalheDespesas.length>0;
+  }).forEach(function(f){
     html+='<div style="margin-top:14px"><div style="font-weight:bold;font-size:11pt;margin-bottom:4px;text-align:center">'+
-      esc(f.nome)+' — detalhe dia a dia</div>'+
-      '<table class="p-faltas">'+printColgroupHTML(2)+'<tbody>'+
-      '<tr class="p-names"><td class="p-left">DATA</td><td>FALTA DO DIA</td></tr>';
-    f.detalhe.forEach(function(d){
-      html+='<tr><td class="p-left">'+esc(fmtDateBR(d.date))+'</td>'+
-        '<td class="p-falta">'+esc(fmt(d.faltaCents))+'</td></tr>';
-    });
-    html+='<tr class="p-subtotal"><td class="p-left">Total de '+esc(f.nome)+'</td>'+
-      '<td class="p-falta-total">'+esc(fmt(f.totalCents))+'</td></tr></tbody></table></div>';
+      esc(f.nome)+' — detalhe dia a dia</div>';
+    if(f.detalhe.length){
+      html+='<table class="p-faltas">'+printColgroupHTML(2)+'<tbody>'+
+        '<tr class="p-names"><td class="p-left">DATA</td><td>FALTA DO DIA</td></tr>';
+      f.detalhe.forEach(function(d){
+        html+='<tr><td class="p-left">'+esc(fmtDateBR(d.date))+'</td>'+
+          '<td class="p-falta">'+esc(fmt(d.faltaCents))+'</td></tr>';
+      });
+      html+='<tr class="p-subtotal"><td class="p-left">Total de faltas de '+esc(f.nome)+'</td>'+
+        '<td class="p-falta-total">'+esc(fmt(f.totalCents))+'</td></tr></tbody></table>';
+    }
+    if(f.detalheDespesas.length){
+      html+='<table class="p-faltas" style="margin-top:8px">'+
+        '<colgroup><col style="width:14%"><col style="width:14%">'+
+        '<col style="width:44%"><col style="width:28%"></colgroup><tbody>'+
+        '<tr class="p-names"><td class="p-left">DATA</td>'+
+        '<td class="p-left">TIPO</td><td class="p-left">DESCRIÇÃO</td><td>VALOR</td></tr>';
+      f.detalheDespesas.forEach(function(d){
+        html+='<tr><td class="p-left">'+esc(fmtDateBR(d.date))+'</td>'+
+          '<td class="p-left">'+esc(tipoDescontoLabel(d.tipo))+'</td>'+
+          '<td class="p-left">'+esc(d.descricao||"")+'</td>'+
+          '<td>'+esc(fmt(d.valorCents))+'</td></tr>';
+      });
+      html+='<tr class="p-subtotal"><td class="p-left" colspan="3">Vales + quinzenas + outros de '+esc(f.nome)+'</td>'+
+        '<td style="font-weight:bold">'+esc(fmt(f.valesCents+f.quinzenasCents+f.outrosCents))+'</td></tr></tbody></table>';
+    }
+    html+='<div style="font-weight:bold;font-size:11pt;margin-top:6px;text-align:center">'+
+      'TOTAL A DESCONTAR de '+esc(f.nome)+': '+esc(fmt(f.totalDescontarCents))+'</div></div>';
   });
   html+='</div>';
   return html;
@@ -3507,7 +3607,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 28/12/2026 v32");
+  var p=el("p","small dim","Versão 28/12/2026 v33");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -3737,7 +3837,7 @@ function gerenciaList(title,kind,totalCents,bindKey){
     },"Valor "+title+" linha "+(i+1),null,
     {group:kind,col:0,row:i,addRow:function(){
       if(kind==="depositos") state.payload[kind].push({data:"",valor:null});
-      else if(kind==="despesas") state.payload[kind].push({descricao:"",valor:null});
+      else if(kind==="despesas") state.payload[kind].push(despesaBlank());
       else state.payload[kind].push({cliente:"",valor:null});
       state.dirty=true;
     }}));
@@ -3745,7 +3845,8 @@ function gerenciaList(title,kind,totalCents,bindKey){
     var removeGerBtn=btn("btn-remove","−",function(){
       var item=state.payload[kind][i];
       var filled=(item.valor!=null&&item.valor!==0)||
-        String(item[textKey]||"").trim()!=="";
+        String(item[textKey]||"").trim()!==""||
+        (kind==="despesas"&&!!item.funcionarioId);
       function doRemove(){
         state.payload[kind].splice(i,1);
         state.dirty=true;
@@ -3760,6 +3861,73 @@ function gerenciaList(title,kind,totalCents,bindKey){
     removeGerBtn.title="Excluir esta linha";
     rowLine.appendChild(removeGerBtn);
     list.appendChild(rowLine);
+    if(kind==="despesas"){
+      /* v33: vínculo opcional da despesa com um funcionário do cadastro
+         (vale, quinzena ou outro desconto do contracheque). É uma SEGUNDA
+         linha, fora da linha de descrição/valor: não entra na navegação
+         por Enter (que é só dos campos de dinheiro) e não muda a conta
+         da gerência — a despesa conta como despesa de todo jeito. */
+      var vinc=el("div","mobile-row despesa-vinc");
+      vinc.appendChild(el("span","rownum",""));
+      var funcLabel=el("label","field grow");
+      funcLabel.appendChild(document.createTextNode("Funcionário (vale/quinzena)"));
+      var funcSelect=el("select","input left");
+      funcSelect.setAttribute("aria-label","Funcionário da despesa "+(i+1)+": quem recebeu (vale, quinzena ou outro)");
+      var noneOpt=el("option","","— Nenhum (empresa) —");
+      noneOpt.value="";
+      if(!it.funcionarioId) noneOpt.selected=true;
+      funcSelect.appendChild(noneOpt);
+      var atualNaLista=false;
+      db.funcionarios.forEach(function(f){
+        if(!f.active) return;
+        var opt=el("option","",f.name);
+        opt.value=f.id;
+        if(it.funcionarioId===f.id){ opt.selected=true; atualNaLista=true; }
+        funcSelect.appendChild(opt);
+      });
+      if(it.funcionarioId&&!atualNaLista){
+        /* Funcionário da época foi desativado/excluído do cadastro: a
+           linha continua mostrando o nome guardado junto com a despesa. */
+        var optOld=el("option","",(it.funcionarioNome||"Funcionário")+" (fora do cadastro ativo)");
+        optOld.value=it.funcionarioId;
+        optOld.selected=true;
+        funcSelect.appendChild(optOld);
+      }
+      funcSelect.addEventListener("change",function(){
+        var id=funcSelect.value||null;
+        state.payload.despesas[i].funcionarioId=id;
+        if(!id){
+          state.payload.despesas[i].funcionarioNome="";
+        }else{
+          var f=db.funcionarios.filter(function(x){return x.id===id;})[0];
+          state.payload.despesas[i].funcionarioNome=f?f.name:
+            (state.payload.despesas[i].funcionarioNome||"");
+        }
+        markDirty();
+        render();
+      });
+      funcLabel.appendChild(funcSelect);
+      vinc.appendChild(funcLabel);
+      var tipoLabel=el("label","field tipo");
+      tipoLabel.appendChild(document.createTextNode("Tipo"));
+      var tipoSelect=el("select","input left");
+      tipoSelect.setAttribute("aria-label","Tipo da despesa "+(i+1)+": vale, quinzena ou outro");
+      [["vale","Vale"],["quinzena","Quinzena"],["outro","Outro"]].forEach(function(par){
+        var opt=el("option","",par[1]);
+        opt.value=par[0];
+        if((it.tipo||"vale")===par[0]) opt.selected=true;
+        tipoSelect.appendChild(opt);
+      });
+      /* Sem funcionário, o tipo não vale nada: fica apagado. */
+      if(!it.funcionarioId) tipoSelect.disabled=true;
+      tipoSelect.addEventListener("change",function(){
+        state.payload.despesas[i].tipo=tipoSelect.value;
+        markDirty();
+      });
+      tipoLabel.appendChild(tipoSelect);
+      vinc.appendChild(tipoLabel);
+      list.appendChild(vinc);
+    }
   });
   section.appendChild(list);
   if(items.length===0){
@@ -3769,7 +3937,7 @@ function gerenciaList(title,kind,totalCents,bindKey){
   }
   section.appendChild(btn("btn add-row","+ Adicionar linha em "+title,function(){
     if(kind==="depositos") state.payload[kind].push({data:"",valor:null});
-    else if(kind==="despesas") state.payload[kind].push({descricao:"",valor:null});
+    else if(kind==="despesas") state.payload[kind].push(despesaBlank());
     else state.payload[kind].push({cliente:"",valor:null});
     state.dirty=true;
     render();
@@ -4272,9 +4440,11 @@ function renderPainel(app){
      icon:panelIcon('<ellipse cx="12" cy="5" rx="9" ry="3"/>'+
        '<path d="M21 5v14c0 1.7-4 3-9 3s-9-1.3-9-3V5"/>'+
        '<path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>')},
-    {mode:"faltas",title:"Faltas por funcionário",
-     desc:"Total de faltas nos dias salvos: "+fmt(faltas.totalGeralCents)+
-       ". Veja por período, dia a dia, e imprima.",
+    {mode:"faltas",title:"Faltas e descontos por funcionário",
+     desc:"Faltas "+fmt(faltas.totalGeralCents)+" + vales, quinzenas e outros "+
+       fmt(faltas.totalValesCents+faltas.totalQuinzenasCents+faltas.totalOutrosCents)+
+       " = TOTAL A DESCONTAR "+fmt(faltas.totalDescontarCents)+
+       " nos dias salvos. Veja por funcionário, por período, dia a dia, e imprima pro contracheque.",
      icon:panelIcon('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'+
        '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/>')},
     {mode:"funcionarios",title:"Funcionários",
@@ -4714,7 +4884,7 @@ function renderFaltas(app){
   var main=el("main","wrap-narrow grid no-print");
   main.appendChild(brandNav("faltas"));
   var top=el("div","row-center");
-  top.appendChild(el("h1","title","FALTAS POR FUNCIONÁRIO"));
+  top.appendChild(el("h1","title","FALTAS E DESCONTOS POR FUNCIONÁRIO"));
   main.appendChild(top);
 
   var filter=el("section","card");
@@ -4763,7 +4933,7 @@ function renderFaltas(app){
       state.faltasPeriod={from:state.faltasFrom,to:state.faltasTo};
       render();
     }));
-  shortcuts.appendChild(btn("btn-primary grow","Imprimir faltas",function(){
+  shortcuts.appendChild(btn("btn-primary grow","Imprimir faltas e descontos",function(){
     state.faltasPrint=data;
     state.mode="printFaltas";
     render();
@@ -4787,7 +4957,11 @@ function renderFaltas(app){
   var headTr=el("tr");
   headTr.appendChild(el("th","","Funcionário"));
   headTr.appendChild(el("th","ctr","Dias com falta"));
-  headTr.appendChild(el("th","num","Total de faltas"));
+  headTr.appendChild(el("th","num","Faltas"));
+  headTr.appendChild(el("th","num","Vales"));
+  headTr.appendChild(el("th","num","Quinzenas"));
+  headTr.appendChild(el("th","num","Outros"));
+  headTr.appendChild(el("th","num","TOTAL A DESCONTAR"));
   thead.appendChild(headTr);
   table.appendChild(thead);
   var tbody=el("tbody");
@@ -4812,38 +4986,81 @@ function renderFaltas(app){
     nameTd.appendChild(toggle);
     tr.appendChild(nameTd);
     tr.appendChild(el("td","ctr",String(f.diasComFalta)));
-    var totalTd=el("td","num falta-red",fmt(f.totalCents));
-    tr.appendChild(totalTd);
+    tr.appendChild(el("td","num falta-red",fmt(f.totalCents)));
+    tr.appendChild(el("td","num",fmt(f.valesCents)));
+    tr.appendChild(el("td","num",fmt(f.quinzenasCents)));
+    tr.appendChild(el("td","num",fmt(f.outrosCents)));
+    var descTd=el("td","num");
+    descTd.appendChild(el("strong","",fmt(f.totalDescontarCents)));
+    tr.appendChild(descTd);
     tbody.appendChild(tr);
     if(expanded){
       var detailTr=el("tr");
       var detailTd=el("td");
-      detailTd.colSpan=3;
+      detailTd.colSpan=7;
       detailTd.style.background="var(--surface2)";
-      if(f.detalhe.length===0){
-        detailTd.appendChild(el("p","small dim",f.nome+" não teve falta no período."));
+      if(f.detalhe.length===0&&f.detalheDespesas.length===0){
+        detailTd.appendChild(el("p","small dim",f.nome+" não teve falta nem desconto (vale/quinzena) no período."));
       }else{
-        var ul=el("ul");
-        ul.style.listStyle="none";
-        ul.style.margin="0";
-        ul.style.padding="0";
-        ul.style.display="grid";
-        ul.style.gap="6px";
-        f.detalhe.forEach(function(d){
-          var li=el("li","row-center");
-          var dateSpan=el("span","",fmtDateBR(d.date));
-          dateSpan.style.fontWeight="600";
-          li.appendChild(dateSpan);
-          var valSpan=el("span","falta-red",fmt(d.faltaCents));
-          li.appendChild(valSpan);
-          var open=btn("btn btn-small","Abrir caixa desse dia",function(){
-            guardDirty(function(){ loadDay(d.date); });
-          },"Abrir caixa de "+fmtDateBR(d.date));
-          open.style.marginLeft="auto";
-          li.appendChild(open);
-          ul.appendChild(li);
-        });
-        detailTd.appendChild(ul);
+        var resumo=el("p","small");
+        resumo.style.margin="0 0 8px";
+        resumo.innerHTML="Faltas <strong>"+esc(fmt(f.totalCents))+"</strong> + vales <strong>"+
+          esc(fmt(f.valesCents))+"</strong> + quinzenas <strong>"+esc(fmt(f.quinzenasCents))+
+          "</strong> + outros <strong>"+esc(fmt(f.outrosCents))+"</strong> = "+
+          "TOTAL A DESCONTAR <strong>"+esc(fmt(f.totalDescontarCents))+"</strong>";
+        detailTd.appendChild(resumo);
+        if(f.detalhe.length){
+          if(f.detalheDespesas.length)
+            detailTd.appendChild(el("p","small dim","Faltas dia a dia:"));
+          var ul=el("ul");
+          ul.style.listStyle="none";
+          ul.style.margin="0";
+          ul.style.padding="0";
+          ul.style.display="grid";
+          ul.style.gap="6px";
+          f.detalhe.forEach(function(d){
+            var li=el("li","row-center");
+            var dateSpan=el("span","",fmtDateBR(d.date));
+            dateSpan.style.fontWeight="600";
+            li.appendChild(dateSpan);
+            var valSpan=el("span","falta-red",fmt(d.faltaCents));
+            li.appendChild(valSpan);
+            var open=btn("btn btn-small","Abrir caixa desse dia",function(){
+              guardDirty(function(){ loadDay(d.date); });
+            },"Abrir caixa de "+fmtDateBR(d.date));
+            open.style.marginLeft="auto";
+            li.appendChild(open);
+            ul.appendChild(li);
+          });
+          detailTd.appendChild(ul);
+        }
+        if(f.detalheDespesas.length){
+          var despTitle=el("p","small dim","Vales, quinzenas e outros (despesas vinculadas):");
+          if(f.detalhe.length) despTitle.style.marginTop="10px";
+          detailTd.appendChild(despTitle);
+          var ul2=el("ul");
+          ul2.style.listStyle="none";
+          ul2.style.margin="0";
+          ul2.style.padding="0";
+          ul2.style.display="grid";
+          ul2.style.gap="6px";
+          f.detalheDespesas.forEach(function(d){
+            var li=el("li","row-center");
+            var dateSpan=el("span","",fmtDateBR(d.date));
+            dateSpan.style.fontWeight="600";
+            li.appendChild(dateSpan);
+            li.appendChild(el("span","",tipoDescontoLabel(d.tipo)));
+            if(d.descricao) li.appendChild(el("span","dim",d.descricao));
+            li.appendChild(el("span","",fmt(d.valorCents)));
+            var open=btn("btn btn-small","Abrir caixa desse dia",function(){
+              guardDirty(function(){ loadDay(keyDate(d.key),keyEmpresaId(d.key)); });
+            },"Abrir caixa de "+fmtDateBR(d.date));
+            open.style.marginLeft="auto";
+            li.appendChild(open);
+            ul2.appendChild(li);
+          });
+          detailTd.appendChild(ul2);
+        }
       }
       detailTr.appendChild(detailTd);
       tbody.appendChild(detailTr);
@@ -4854,6 +5071,10 @@ function renderFaltas(app){
   totalLabel.colSpan=2;
   totalTr.appendChild(totalLabel);
   totalTr.appendChild(el("td","num falta-total",fmt(data.totalGeralCents)));
+  totalTr.appendChild(el("td","num",fmt(data.totalValesCents)));
+  totalTr.appendChild(el("td","num",fmt(data.totalQuinzenasCents)));
+  totalTr.appendChild(el("td","num",fmt(data.totalOutrosCents)));
+  totalTr.appendChild(el("td","num",fmt(data.totalDescontarCents)));
   tbody.appendChild(totalTr);
   table.appendChild(tbody);
   tableWrap.appendChild(table);
@@ -4878,7 +5099,7 @@ function renderPrint(app){
   headWrap.appendChild(rowLine);
   var hint=el("p","small dim",
     isFaltas
-      ? "Prévia A4 — Faltas por funcionário. Se não imprimir, use imprimir do navegador."
+      ? "Prévia A4 — Faltas e descontos por funcionário. Se não imprimir, use imprimir do navegador."
       : "Prévia A4 de "+fmtDateBR(state.printDay?state.printDay.date:state.currentDate)+
         ": página 1 CAIXA-FRENTISTA, página 2 CAIXA-GERÊNCIA. "+
         "Se não imprimir, use imprimir do navegador.");
