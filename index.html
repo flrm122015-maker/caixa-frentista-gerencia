@@ -681,7 +681,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v31)
+   Caixa Frentista e Gerência — arquivo HTML único (v32)
    Banco de dados: Firebase (projeto caixa-fenix), documento
    usuarios/{uid}/banco/principal com o banco inteiro em JSON, para
    sincronizar entre computadores pelo link. O localStorage guarda uma
@@ -1399,7 +1399,7 @@ function cloudUploadNow(){
       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"23/12/2026 v31"
+      versaoSistema:"28/12/2026 v32"
     }).then(function(){
       cloud.lastSyncedHash=localHash;
       if(dbHash()===localHash) cloud.pending=false;
@@ -1852,7 +1852,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v31 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v32 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1870,7 +1870,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v31"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v32"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1914,7 +1914,7 @@ function renderConflict(app){
     exportBackup();
   },"Exportar backup JSON deste aparelho");
   card.appendChild(backup);
-  card.appendChild(el("p","login-version","Versão 23/12/2026 v31"));
+  card.appendChild(el("p","login-version","Versão 28/12/2026 v32"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -1932,6 +1932,7 @@ var state = {
   emp:0,
   confirm:null,
   moveDate:null,          /* {from, saved} enquanto o modal Alterar data está aberto */
+  deleteGuard:null,       /* {key, error} enquanto o modal Senha para excluir está aberto (v32) */
   faltasFrom:"", faltasTo:"",
   faltasPeriod:{from:null,to:null},
   expandedEmp:null,
@@ -2500,7 +2501,80 @@ function clearDay(){
     }
   );
 }
+/* ---------- senha para excluir caixa salvo (v32) ----------
+   Pedido do Fabrício em 28/12/2026: ao tentar excluir um caixa salvo
+   do banco, o sistema pede a senha ANTES de qualquer confirmação.
+   Senha errada ou cancelar: nada é excluído. A trava fica aqui, na
+   porta de entrada (deleteDay), então vale para TODOS os botões que
+   excluem um caixa inteiro: "Excluir dia" no Banco de dados dos
+   caixas e "Excluir" nas listas DATAS SALVAS NO BANCO (Caixa do dia
+   e Backup). Só depois da senha certa aparece a confirmação de
+   exclusão de sempre (deleteDayConfirmed). */
+var SENHA_EXCLUIR_CAIXA="9134";
 function deleteDay(key){
+  state.deleteGuard={key:key,error:""};
+  renderDeletePassword();
+}
+function closeDeletePassword(){
+  state.deleteGuard=null;
+  var old=document.getElementById("delete-password-modal");
+  if(old) old.remove();
+}
+function renderDeletePassword(force){
+  var old=document.getElementById("delete-password-modal");
+  if(old&&!force) return; /* já aberto: não recria nem apaga o que ele digitou */
+  if(old) old.remove();
+  if(!state.deleteGuard) return;
+  var date=keyDate(state.deleteGuard.key);
+  var backdrop=el("div","modal-backdrop");
+  backdrop.id="delete-password-modal";
+  backdrop.setAttribute("role","dialog");
+  backdrop.setAttribute("aria-modal","true");
+  backdrop.setAttribute("aria-label","Senha para excluir o caixa de "+fmtDateBR(date));
+  var modal=el("div","modal");
+  modal.appendChild(el("h2","","Senha para excluir"));
+  modal.appendChild(el("p","",
+    "Para excluir o caixa de "+fmtDateBR(date)+" do banco, digite a senha."));
+  var label=el("label","field");
+  label.style.marginTop="12px";
+  label.appendChild(document.createTextNode("Senha"));
+  var input=el("input","modal-date");
+  input.type="password";
+  input.inputMode="numeric";
+  input.setAttribute("pattern","[0-9]*");
+  input.setAttribute("autocomplete","off");
+  input.setAttribute("aria-label","Senha para excluir o caixa");
+  input.addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"){ ev.preventDefault(); confirmDeletePassword(input.value); }
+  });
+  label.appendChild(input);
+  modal.appendChild(label);
+  if(state.deleteGuard.error){
+    var err=el("p","modal-error",state.deleteGuard.error);
+    err.setAttribute("role","alert");
+    modal.appendChild(err);
+  }
+  var actions=el("div","actions");
+  actions.appendChild(btn("btn","Cancelar",function(){ closeDeletePassword(); }));
+  var go=btn("btn-red","Excluir",function(){ confirmDeletePassword(input.value); });
+  actions.appendChild(go);
+  modal.appendChild(actions);
+  backdrop.appendChild(modal);
+  document.body.appendChild(backdrop);
+  input.focus();
+}
+function confirmDeletePassword(valor){
+  if(!state.deleteGuard) return;
+  var key=state.deleteGuard.key;
+  if(String(valor||"").trim()!==SENHA_EXCLUIR_CAIXA){
+    state.deleteGuard.error="Senha incorreta. Nada foi excluído.";
+    renderDeletePassword(true);
+    return;
+  }
+  closeDeletePassword();
+  deleteDayConfirmed(key);
+}
+function deleteDayConfirmed(key){
   var date=keyDate(key);
   askConfirm(
     "Excluir caixa salvo?",
@@ -2566,7 +2640,7 @@ function exportBackup(){
   var dates=Object.keys(db.records).sort();
   var data={
     app:"caixa-frentista-e-gerencia",
-    versao:"23/12/2026 v31",
+    versao:"28/12/2026 v32",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3433,7 +3507,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 23/12/2026 v31");
+  var p=el("p","small dim","Versão 28/12/2026 v32");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -4847,6 +4921,7 @@ function render(){
   else renderCaixa(app);
   renderConfirm();
   renderMoveDate();
+  renderDeletePassword();
 }
 
 function init(){
