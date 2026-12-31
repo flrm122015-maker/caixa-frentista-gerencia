@@ -687,7 +687,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v36)
+   Caixa Frentista e Gerência — arquivo HTML único (v37)
    Banco de dados: Firebase (projeto caixa-fenix). A nuvem é a
    única casa dos caixas: cada caixa é um documento próprio em
    usuarios/{uid}/caixas/{data|empresa} e os cadastros ficam em
@@ -1619,7 +1619,7 @@ function cloudSyncNow(){
       empresaId:payload.empresaId||keyEmpresaId(key)||"",
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v36"
+      versaoSistema:"31/12/2026 v37"
     }).then(function(){ cloudMeta.syncedCaixas[key]=h; }));
   });
   diff.dels.forEach(function(key){
@@ -1634,7 +1634,7 @@ function cloudSyncNow(){
       dados:cdados,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v36"
+      versaoSistema:"31/12/2026 v37"
     }).then(function(){ cloudMeta.syncedCadastrosHash=ch; }));
   }
   /* v35: lançamentos manuais sobem como documentos próprios, um por
@@ -1653,7 +1653,7 @@ function cloudSyncNow(){
       tipo:entry.tipo,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"28/12/2026 v36"
+      versaoSistema:"31/12/2026 v37"
     }).then(function(){ cloudMeta.syncedLancamentos[id]=h; }));
   });
   diff.lancDels.forEach(function(id){
@@ -1987,7 +1987,7 @@ function cloudMigrateV34(){
         dados:cdados,
         atualizadoEmMs:Date.now(),
         atualizadoPor:cloud.clientId,
-        versaoSistema:"28/12/2026 v36",
+        versaoSistema:"31/12/2026 v37",
         migradoDe:fonteNome
       }).then(function(){
         cloudMeta.syncedCadastrosHash=hashString(cdados);
@@ -2002,7 +2002,7 @@ function cloudMigrateV34(){
               empresaId:db.records[key].empresaId||keyEmpresaId(key)||"",
               atualizadoEmMs:Date.now(),
               atualizadoPor:cloud.clientId,
-              versaoSistema:"28/12/2026 v36",
+              versaoSistema:"31/12/2026 v37",
               migradoDe:fonteNome
             }).then(function(){
               cloudMeta.syncedCaixas[key]=hashString(dados);
@@ -2328,7 +2328,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v36 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 31/12/2026 v37 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2346,7 +2346,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 28/12/2026 v36"));
+  card.appendChild(el("p","login-version","Versão 31/12/2026 v37"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2365,6 +2365,7 @@ var state = {
   deleteGuard:null,       /* {key, error} enquanto o modal Senha para excluir está aberto (v32) */
   faltasFrom:"", faltasTo:"",
   faltasPeriod:{from:null,to:null},
+  faltasEmpresa:"",       /* "" = todas as empresas; senão, o id da empresa (v37) */
   manualForm:null,        /* {id,funcionarioId,funcionarioNome,date,tipo,descricao,valor} com o formulário de lançamento manual aberto (v35) */
   expandedEmp:null,
   faltasPrint:null,
@@ -3072,7 +3073,7 @@ function montarBackupData(empresas,funcionarios,records,lancamentos){
   });
   return {
     app:"caixa-frentista-e-gerencia",
-    versao:"28/12/2026 v36",
+    versao:"31/12/2026 v37",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3560,14 +3561,14 @@ function tipoDescontoLabel(tipo){
    descontado no contracheque no fim do mês. A junção é pelo NOME guardado
    junto da despesa (cópia da época), igual às faltas, que também são por
    nome da coluna do dia: renomear/desativar no cadastro não muda o passado. */
-function faltasReport(from,to){
+function faltasReport(from,to,empresaId){
   var dates=Object.keys(db.records).sort().filter(function(key){
     var date=keyDate(key);
     if(from&&date<from) return false;
     if(to&&date>to) return false;
     return true;
   });
-  var byKey={}, order=[], empresasDosDias={};
+  var byKey={}, order=[], empresasDosDias={}, diasConsiderados=0;
   function novoFunc(nome){
     return {nome:nome,diasComFalta:0,totalCents:0,detalhe:[],diasSet:{},
       valesCents:0,quinzenasCents:0,outrosCents:0,detalheDespesas:[],
@@ -3582,7 +3583,12 @@ function faltasReport(from,to){
   dates.forEach(function(key){
     var date=keyDate(key);
     var p=normalize(clone(db.records[key]));
-    empresasDosDias[empresaDoCaixa(p).id]=1;
+    var empId=empresaDoCaixa(p).id;
+    /* v37: filtro por empresa — com uma empresa escolhida, só os
+       caixas dela entram (faltas e despesas vinculadas daquele caixa). */
+    if(empresaId&&empId!==empresaId) return;
+    diasConsiderados++;
+    empresasDosDias[empId]=1;
     var c=calc(p);
     p.funcionarios.forEach(function(name,i){
       var e=entrada(name);
@@ -3619,7 +3625,9 @@ function faltasReport(from,to){
      caixa, filtrados pela DATA do lançamento dentro do período. A
      junção é pela cópia do nome guardada no lançamento, igual às
      despesas: funcionário desativado continua recebendo a soma. */
-  Object.keys(db.lancamentos||{}).forEach(function(id){
+  /* v37: lançamentos manuais NÃO têm empresa — com o filtro de empresa
+     ligado, eles não entram na soma; só aparecem em "Todas as empresas". */
+  if(!empresaId) Object.keys(db.lancamentos||{}).forEach(function(id){
     var m=db.lancamentos[id];
     if(!m||!isValidISODate(m.date)) return;
     if(from&&m.date<from) return;
@@ -3665,8 +3673,10 @@ function faltasReport(from,to){
   /* Cabeçalho do relatório de faltas: se todos os dias do período são da
      mesma empresa, usa ela; senão, a empresa padrão. */
   var empresaIds=Object.keys(empresasDosDias);
-  var empresa=empresaIds.length===1?getEmpresa(empresaIds[0]):empresaPadrao();
-  return {from:from,to:to,daysConsidered:dates.length,totalGeralCents:totalGeral,
+  var empresa=empresaId?getEmpresa(empresaId)
+    :(empresaIds.length===1?getEmpresa(empresaIds[0]):empresaPadrao());
+  return {from:from,to:to,empresaFiltro:empresaId||null,
+    daysConsidered:diasConsiderados,totalGeralCents:totalGeral,
     totalValesCents:totalVales,totalQuinzenasCents:totalQuinzenas,
     totalOutrosCents:totalOutros,totalDescontarCents:totalDescontar,
     funcionarios:funcionarios,empresa:empresa};
@@ -4111,7 +4121,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 28/12/2026 v36");
+  var p=el("p","small dim","Versão 31/12/2026 v37");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -5619,7 +5629,8 @@ function renderManuaisCard(){
 }
 
 function renderFaltas(app){
-  var data=faltasReport(state.faltasPeriod.from,state.faltasPeriod.to);
+  var data=faltasReport(state.faltasPeriod.from,state.faltasPeriod.to,
+    state.faltasEmpresa||null);
   var main=el("main","wrap-narrow grid no-print");
   main.appendChild(brandNav("faltas"));
   var top=el("div","row-center");
@@ -5655,6 +5666,30 @@ function renderFaltas(app){
     render();
   }));
   filter.appendChild(filterRow);
+  /* v37: filtro por empresa — mesmo padrão do filtro de empresa do
+     Banco de dados: trocar já filtra a tela na hora. */
+  var empresaRow=el("div","row");
+  empresaRow.style.marginTop="8px";
+  var empresaLabel=el("label","field grow");
+  empresaLabel.appendChild(document.createTextNode("Empresa"));
+  var empresaSelect=el("select","input left");
+  empresaSelect.setAttribute("aria-label","Empresa das faltas e descontos");
+  var optTodasF=el("option","","Todas as empresas");
+  optTodasF.value="";
+  empresaSelect.appendChild(optTodasF);
+  db.empresas.forEach(function(e){
+    var opt=el("option","",e.nome);
+    opt.value=e.id;
+    empresaSelect.appendChild(opt);
+  });
+  empresaSelect.value=state.faltasEmpresa||"";
+  empresaSelect.addEventListener("change",function(){
+    state.faltasEmpresa=empresaSelect.value;
+    render();
+  });
+  empresaLabel.appendChild(empresaSelect);
+  empresaRow.appendChild(empresaLabel);
+  filter.appendChild(empresaRow);
   var shortcuts=el("div","row-center");
   shortcuts.style.marginTop="8px";
   shortcuts.appendChild(btn("btn","Todos os dias salvos",function(){
@@ -5686,6 +5721,12 @@ function renderFaltas(app){
   periodLine.innerHTML="Período: <strong>"+esc(periodoLabel(data.from,data.to))+"</strong> · "+
     data.daysConsidered+" dia(s) salvos considerados.";
   main.appendChild(periodLine);
+  if(state.faltasEmpresa){
+    var manualNote=el("p","small dim");
+    manualNote.style.margin="0";
+    manualNote.textContent="Lançamentos manuais não têm empresa — eles aparecem em 'Todas as empresas'.";
+    main.appendChild(manualNote);
+  }
 
   main.appendChild(renderManuaisCard());
 
@@ -5872,7 +5913,7 @@ function renderPrint(app){
   app.appendChild(header);
   var main=el("main","print-scroll");
   main.innerHTML=isFaltas
-    ? printFaltasHTML(state.faltasPrint||faltasReport(state.faltasPeriod.from,state.faltasPeriod.to))
+    ? printFaltasHTML(state.faltasPrint||faltasReport(state.faltasPeriod.from,state.faltasPeriod.to,state.faltasEmpresa||null))
     : printCaixaHTML(state.printDay?state.printDay.date:state.currentDate,
         state.printDay?state.printDay.payload:state.payload);
   app.appendChild(main);
