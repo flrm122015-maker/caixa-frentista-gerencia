@@ -687,7 +687,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Caixa Frentista e Gerência — arquivo HTML único (v37)
+   Caixa Frentista e Gerência — arquivo HTML único (v38)
    Banco de dados: Firebase (projeto caixa-fenix). A nuvem é a
    única casa dos caixas: cada caixa é um documento próprio em
    usuarios/{uid}/caixas/{data|empresa} e os cadastros ficam em
@@ -1143,7 +1143,10 @@ function seedDB(){
     records: records,
     lancamentos: {},
     /* Banco novo já nasce na v7: não precisa migrar nada. */
-    migracaoV7SemNomesDiaVazio: true
+    migracaoV7SemNomesDiaVazio: true,
+    /* Banco novo não tem manual antigo: a migração da v38 já nasce
+       feita (manual novo sempre nasce com empresa). */
+    migracaoV38ManuaisEmpresa: true
   };
 }
 function normalizeEmpresas(list){
@@ -1223,6 +1226,12 @@ function normalizeLancamento(raw){
     funcionarioId: (typeof raw.funcionarioId==="string"&&raw.funcionarioId)
       ? raw.funcionarioId : null,
     funcionarioNome: typeof raw.funcionarioNome==="string" ? raw.funcionarioNome : "",
+    /* v38: empresa do lançamento (id + cópia do nome, igual ao
+       funcionário). Lançamento antigo, de antes da v38, não tem:
+       empresaId fica null e ele só entra em "Todas as empresas". */
+    empresaId: (typeof raw.empresaId==="string"&&raw.empresaId)
+      ? raw.empresaId : null,
+    empresaNome: typeof raw.empresaNome==="string" ? raw.empresaNome : "",
     date: raw.date,
     tipo: LANCAMENTO_TIPOS.indexOf(raw.tipo)>=0 ? raw.tipo : "outro",
     descricao: typeof raw.descricao==="string" ? raw.descricao : "",
@@ -1266,7 +1275,8 @@ function dbFromParsed(parsed){
     }) : [],
     records: {},
     lancamentos: normalizeLancamentos(parsed.lancamentos),
-    migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true
+    migracaoV7SemNomesDiaVazio: parsed.migracaoV7SemNomesDiaVazio===true,
+    migracaoV38ManuaisEmpresa: parsed.migracaoV38ManuaisEmpresa===true
   };
   if(parsed.records && typeof parsed.records==="object"){
     var padraoId=out.empresas[0].id;
@@ -1292,7 +1302,8 @@ function serializeDBObject(){
   return {
     empresas:db.empresas, funcionarios:db.funcionarios, records:records,
     lancamentos: normalizeLancamentos(db.lancamentos),
-    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
+    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true,
+    migracaoV38ManuaisEmpresa: db.migracaoV38ManuaisEmpresa===true
   };
 }
 /* De onde veio o banco carregado neste aparelho:
@@ -1493,7 +1504,8 @@ function caixaHash(payload){ return hashString(caixaDadosString(payload)); }
 function cadastrosDadosString(){
   return JSON.stringify({
     empresas:db.empresas, funcionarios:db.funcionarios,
-    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true
+    migracaoV7SemNomesDiaVazio: db.migracaoV7SemNomesDiaVazio===true,
+    migracaoV38ManuaisEmpresa: db.migracaoV38ManuaisEmpresa===true
   });
 }
 function cadastrosHash(){ return hashString(cadastrosDadosString()); }
@@ -1619,7 +1631,7 @@ function cloudSyncNow(){
       empresaId:payload.empresaId||keyEmpresaId(key)||"",
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"31/12/2026 v37"
+      versaoSistema:"31/12/2026 v38"
     }).then(function(){ cloudMeta.syncedCaixas[key]=h; }));
   });
   diff.dels.forEach(function(key){
@@ -1634,7 +1646,7 @@ function cloudSyncNow(){
       dados:cdados,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"31/12/2026 v37"
+      versaoSistema:"31/12/2026 v38"
     }).then(function(){ cloudMeta.syncedCadastrosHash=ch; }));
   }
   /* v35: lançamentos manuais sobem como documentos próprios, um por
@@ -1650,10 +1662,11 @@ function cloudSyncNow(){
       data:entry.date,
       funcionarioId:entry.funcionarioId||"",
       funcionarioNome:entry.funcionarioNome||"",
+      empresaId:entry.empresaId||"",
       tipo:entry.tipo,
       atualizadoEmMs:Date.now(),
       atualizadoPor:cloud.clientId,
-      versaoSistema:"31/12/2026 v37"
+      versaoSistema:"31/12/2026 v38"
     }).then(function(){ cloudMeta.syncedLancamentos[id]=h; }));
   });
   diff.lancDels.forEach(function(id){
@@ -1783,12 +1796,60 @@ function cloudOnCadastrosSnapshot(snap){
       db.empresas=tmp.empresas;
       db.funcionarios=tmp.funcionarios;
       db.migracaoV7SemNomesDiaVazio=tmp.migracaoV7SemNomesDiaVazio;
+      db.migracaoV38ManuaisEmpresa=tmp.migracaoV38ManuaisEmpresa;
       cloudMeta.syncedCadastrosHash=remoteHash;
       cloudMetaSave();
       cloudAfterRemoteApply(false);
     }catch(e){}
   }
+  cloudMigrarV38ManuaisEmpresa();
   cloudUpdatePendingAndStatus();
+}
+/* ---------- migração v38 (única): empresa nos lançamentos manuais ----------
+   Os manuais nasceram na v35 sem empresa; na v37 ficaram de fora do
+   filtro por empresa. Na v38 eles ganham empresa, e o Fabrício decidiu
+   em 31/12/2026 que TODOS os manuais que já existiam sem empresa são
+   da AUTO POSTO FENIX LTDA II. Esta migração roda uma única vez,
+   depois de entrar na conta e a nuvem responder: procura a empresa
+   pelo NOME no cadastro, grava empresaId+empresaNome em cada manual
+   sem empresa e marca a migração como feita no documento de
+   cadastros — a marca viaja pela nuvem, então os outros aparelhos
+   veem a marca e não repetem. A gravação é pelo caminho normal
+   (saveDB): a diferença sobe sozinha para o documento de cada
+   lançamento alterado. Se a empresa NÃO for encontrada pelo nome,
+   não migra nada e NÃO marca: tenta de novo numa próxima abertura.
+   Manual que chegar depois, por backup antigo, continua sem empresa
+   de propósito: ele só entra em "Todas as empresas". */
+var migracaoV38Migrados = -1; /* -1 = ainda não rodou nesta abertura */
+function empresaPorNomeExato(nome){
+  var alvo=String(nome||"").replace(/\s+/g," ").trim().toUpperCase();
+  var achou=null;
+  ((db&&db.empresas)||[]).forEach(function(e){
+    if(achou) return;
+    var n=String(e.nome||"").replace(/\s+/g," ").trim().toUpperCase();
+    if(n===alvo) achou=e;
+  });
+  return achou;
+}
+function cloudMigrarV38ManuaisEmpresa(){
+  if(migracaoV38Migrados>=0) return migracaoV38Migrados;
+  if(!cloud.user||!cloud.v34Active||!cloud.initialSyncDone||!db) return -1;
+  if(db.migracaoV38ManuaisEmpresa){ migracaoV38Migrados=0; return 0; }
+  var alvo=empresaPorNomeExato("AUTO POSTO FENIX LTDA II");
+  if(!alvo) return -1;
+  var migrados=0;
+  Object.keys(db.lancamentos||{}).forEach(function(id){
+    var m=db.lancamentos[id];
+    if(m&&!m.empresaId){
+      m.empresaId=alvo.id;
+      m.empresaNome=alvo.nome;
+      migrados++;
+    }
+  });
+  db.migracaoV38ManuaisEmpresa=true;
+  migracaoV38Migrados=migrados;
+  saveDB();
+  return migrados;
 }
 /* Ouvinte dos lançamentos manuais (v35): mesma comparação de três
    vias dos caixas. Lançamento manual NÃO mexe no caixa aberto — só
@@ -1835,6 +1896,9 @@ function cloudOnLancamentosSnapshot(snap){
   cloudMetaSave();
   if(changed) cloudAfterRemoteApply(false);
   cloudUpdatePendingAndStatus();
+  /* v38: com os manuais da nuvem já aplicados, roda a migração única
+     que põe empresa nos manuais antigos (se ainda não foi feita). */
+  cloudMigrarV38ManuaisEmpresa();
 }
 function cloudListenerError(){
   cloudSetStatus(navigator.onLine
@@ -1922,7 +1986,8 @@ function cloudMigrateV34(){
       if(cadRemoto){
         novoDB=dbFromParsed({
           empresas:cadRemoto.empresas, funcionarios:cadRemoto.funcionarios,
-          records:{}, migracaoV7SemNomesDiaVazio:cadRemoto.migracaoV7SemNomesDiaVazio
+          records:{}, migracaoV7SemNomesDiaVazio:cadRemoto.migracaoV7SemNomesDiaVazio,
+          migracaoV38ManuaisEmpresa:cadRemoto.migracaoV38ManuaisEmpresa
         });
       }else{
         novoDB=dbFromParsed({
@@ -1987,7 +2052,7 @@ function cloudMigrateV34(){
         dados:cdados,
         atualizadoEmMs:Date.now(),
         atualizadoPor:cloud.clientId,
-        versaoSistema:"31/12/2026 v37",
+        versaoSistema:"31/12/2026 v38",
         migradoDe:fonteNome
       }).then(function(){
         cloudMeta.syncedCadastrosHash=hashString(cdados);
@@ -2002,7 +2067,7 @@ function cloudMigrateV34(){
               empresaId:db.records[key].empresaId||keyEmpresaId(key)||"",
               atualizadoEmMs:Date.now(),
               atualizadoPor:cloud.clientId,
-              versaoSistema:"31/12/2026 v37",
+              versaoSistema:"31/12/2026 v38",
               migradoDe:fonteNome
             }).then(function(){
               cloudMeta.syncedCaixas[key]=hashString(dados);
@@ -2328,7 +2393,7 @@ function renderLogin(app){
   if(!navigator.onLine){
     card.appendChild(el("p","login-error","Sem internet agora."));
   }
-  card.appendChild(el("p","login-version","Versão 31/12/2026 v37 · banco na nuvem (Firebase)"));
+  card.appendChild(el("p","login-version","Versão 31/12/2026 v38 · banco na nuvem (Firebase)"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -2346,7 +2411,7 @@ function renderCloudLoading(app){
     cloud.user
       ? "Entrando e sincronizando os caixas com a nuvem..."
       : "Abrindo o caixa..."));
-  card.appendChild(el("p","login-version","Versão 31/12/2026 v37"));
+  card.appendChild(el("p","login-version","Versão 31/12/2026 v38"));
   wrap.appendChild(card);
   app.appendChild(wrap);
 }
@@ -3073,7 +3138,7 @@ function montarBackupData(empresas,funcionarios,records,lancamentos){
   });
   return {
     app:"caixa-frentista-e-gerencia",
-    versao:"31/12/2026 v37",
+    versao:"31/12/2026 v38",
     exportedAt:new Date().toISOString(),
     totalCaixas:dates.length,
     datas:dates.slice(),
@@ -3229,7 +3294,8 @@ function importBackupFile(file){
         var bancoAnterior={
           empresas:db.empresas,funcionarios:db.funcionarios,
           records:db.records,lancamentos:db.lancamentos,
-          migracaoV7SemNomesDiaVazio:db.migracaoV7SemNomesDiaVazio
+          migracaoV7SemNomesDiaVazio:db.migracaoV7SemNomesDiaVazio,
+          migracaoV38ManuaisEmpresa:db.migracaoV38ManuaisEmpresa
         };
         db.records=importedRecords;
         db.lancamentos=importedLancamentos;
@@ -3255,6 +3321,7 @@ function importBackupFile(file){
           db.records=bancoAnterior.records;
           db.lancamentos=bancoAnterior.lancamentos;
           db.migracaoV7SemNomesDiaVazio=bancoAnterior.migracaoV7SemNomesDiaVazio;
+          db.migracaoV38ManuaisEmpresa=bancoAnterior.migracaoV38ManuaisEmpresa;
           state.message="Não consegui gravar o backup importado neste "+
             "navegador, então nada mudou: o banco continua como estava. "+
             "Libere espaço no navegador e importe de novo.";
@@ -3625,13 +3692,21 @@ function faltasReport(from,to,empresaId){
      caixa, filtrados pela DATA do lançamento dentro do período. A
      junção é pela cópia do nome guardada no lançamento, igual às
      despesas: funcionário desativado continua recebendo a soma. */
-  /* v37: lançamentos manuais NÃO têm empresa — com o filtro de empresa
-     ligado, eles não entram na soma; só aparecem em "Todas as empresas". */
-  if(!empresaId) Object.keys(db.lancamentos||{}).forEach(function(id){
+  /* v38: manual tem empresa. Com o filtro de empresa ligado, entram
+     os manuais DAQUELA empresa, somando junto ao funcionário. Manual
+     SEM empresa (só chega assim por backup antigo, de antes da v38)
+     entra só em "Todas as empresas" — e é contado à parte para a
+     tela avisar quando algum fica de fora do filtro. */
+  var manuaisSemEmpresa=0;
+  Object.keys(db.lancamentos||{}).forEach(function(id){
     var m=db.lancamentos[id];
     if(!m||!isValidISODate(m.date)) return;
     if(from&&m.date<from) return;
     if(to&&m.date>to) return;
+    if(empresaId&&m.empresaId!==empresaId){
+      if(!m.empresaId) manuaisSemEmpresa++;
+      return;
+    }
     var nome=m.funcionarioNome||"";
     if(!nome&&m.funcionarioId){
       var f=db.funcionarios.filter(function(x){return x.id===m.funcionarioId;})[0];
@@ -3676,6 +3751,7 @@ function faltasReport(from,to,empresaId){
   var empresa=empresaId?getEmpresa(empresaId)
     :(empresaIds.length===1?getEmpresa(empresaIds[0]):empresaPadrao());
   return {from:from,to:to,empresaFiltro:empresaId||null,
+    manuaisSemEmpresa:manuaisSemEmpresa,
     daysConsidered:diasConsiderados,totalGeralCents:totalGeral,
     totalValesCents:totalVales,totalQuinzenasCents:totalQuinzenas,
     totalOutrosCents:totalOutros,totalDescontarCents:totalDescontar,
@@ -4121,7 +4197,7 @@ function messageNode(){
   return p;
 }
 function versionStamp(){
-  var p=el("p","small dim","Versão 31/12/2026 v37");
+  var p=el("p","small dim","Versão 31/12/2026 v38");
   p.style.margin="0";
   p.style.textAlign="center";
   return p;
@@ -5399,13 +5475,21 @@ function manualAbrirForm(entry){
     state.manualForm={
       id:entry.id, funcionarioId:entry.funcionarioId||"",
       funcionarioNome:entry.funcionarioNome||"",
+      empresaId:entry.empresaId||"",
+      empresaNome:entry.empresaNome||"",
       date:entry.date, tipo:entry.tipo,
       descricao:entry.descricao||"",
       valor:fmtPlain(cents(entry.valor))
     };
   }else{
+    /* v38: manual novo já nasce com empresa — a que estiver no
+       filtro da tela de Faltas; em "Todas", a primeira do cadastro. */
+    var empPre=state.faltasEmpresa?getEmpresa(state.faltasEmpresa)
+      :((db.empresas&&db.empresas[0])||null);
     state.manualForm={
       id:null, funcionarioId:"", funcionarioNome:"",
+      empresaId:empPre?empPre.id:"",
+      empresaNome:empPre?empPre.nome:"",
       date:todaySP(), tipo:"falta", descricao:"", valor:""
     };
   }
@@ -5437,10 +5521,22 @@ function manualSalvar(){
     render();
     return;
   }
+  /* v38: empresa do lançamento (id + cópia do nome, igual ao
+     funcionário: renomear a empresa depois não muda o passado). */
+  var emp=db.empresas.filter(function(x){return x.id===form.empresaId;})[0];
+  var empId=emp?emp.id:(form.empresaId||null);
+  var empNome=emp?emp.nome:(form.empresaNome||"");
+  if(!empId){
+    setMessage("Escolha a empresa do lançamento manual.");
+    render();
+    return;
+  }
   var entry=normalizeLancamento({
     id:form.id||("m"+Date.now().toString(36)+Math.random().toString(36).slice(2,9)),
     funcionarioId:form.funcionarioId,
     funcionarioNome:nome,
+    empresaId:empId,
+    empresaNome:empNome,
     date:form.date,
     tipo:form.tipo,
     descricao:String(form.descricao||"").trim(),
@@ -5485,7 +5581,7 @@ function renderManuaisCard(){
   card.appendChild(head);
   card.appendChild(el("p","small dim",
     "Faltas e vales de antes do sistema (ou de fora dele): anote aqui, "+
-    "escolhendo o funcionário da lista. Eles somam junto no total a "+
+    "escolhendo o funcionário e a empresa da lista. Eles somam junto no total a "+
     "descontar do funcionário, pela data, e aparecem marcados como "+
     "manual no detalhe e na impressão."));
   var form=state.manualForm;
@@ -5527,6 +5623,38 @@ function renderManuaisCard(){
     });
     funcLabel.appendChild(funcSelect);
     formBox.appendChild(funcLabel);
+    /* v38: empresa do lançamento — select do cadastro, igual ao
+       funcionário (nunca digitada, para o nome não divergir). */
+    var empLabel=el("label","field");
+    empLabel.appendChild(document.createTextNode("Empresa"));
+    var empSelect=el("select","input left");
+    empSelect.setAttribute("aria-label","Empresa do lançamento manual");
+    if(!form.empresaId){
+      var noneEmpOpt=el("option","","— Escolha a empresa —");
+      noneEmpOpt.value="";
+      noneEmpOpt.selected=true;
+      empSelect.appendChild(noneEmpOpt);
+    }
+    var empNaLista=false;
+    db.empresas.forEach(function(e){
+      var opt=el("option","",e.nome);
+      opt.value=e.id;
+      if(form.empresaId===e.id){ opt.selected=true; empNaLista=true; }
+      empSelect.appendChild(opt);
+    });
+    if(form.empresaId&&!empNaLista){
+      var optEmpOld=el("option","",(form.empresaNome||"Empresa")+" (fora do cadastro)");
+      optEmpOld.value=form.empresaId;
+      optEmpOld.selected=true;
+      empSelect.appendChild(optEmpOld);
+    }
+    empSelect.addEventListener("change",function(){
+      form.empresaId=empSelect.value||"";
+      var e=db.empresas.filter(function(x){return x.id===form.empresaId;})[0];
+      form.empresaNome=e?e.nome:form.empresaNome;
+    });
+    empLabel.appendChild(empSelect);
+    formBox.appendChild(empLabel);
     var row1=el("div","row");
     var dateLabel=el("label","field grow");
     dateLabel.appendChild(document.createTextNode("Data"));
@@ -5610,6 +5738,7 @@ function renderManuaisCard(){
       dateSpan.style.fontWeight="600";
       li.appendChild(dateSpan);
       li.appendChild(el("span","",entry.funcionarioNome));
+      if(entry.empresaNome) li.appendChild(el("span","dim",entry.empresaNome));
       li.appendChild(el("span","",tipoDescontoLabel(entry.tipo)));
       if(entry.descricao) li.appendChild(el("span","dim",entry.descricao));
       li.appendChild(el("span","",fmt(cents(entry.valor))));
@@ -5721,10 +5850,11 @@ function renderFaltas(app){
   periodLine.innerHTML="Período: <strong>"+esc(periodoLabel(data.from,data.to))+"</strong> · "+
     data.daysConsidered+" dia(s) salvos considerados.";
   main.appendChild(periodLine);
-  if(state.faltasEmpresa){
+  if(state.faltasEmpresa&&data.manuaisSemEmpresa>0){
     var manualNote=el("p","small dim");
     manualNote.style.margin="0";
-    manualNote.textContent="Lançamentos manuais não têm empresa — eles aparecem em 'Todas as empresas'.";
+    manualNote.textContent=data.manuaisSemEmpresa+" lançamento(s) manual(is) "+
+      "sem empresa ficaram de fora — eles aparecem em 'Todas as empresas'.";
     main.appendChild(manualNote);
   }
 
